@@ -256,6 +256,14 @@ Build scripts are available for [Linux](build/build-linux.sh),
 - [Compatibility](docs/compatibility.md) — Lavalink v4 coverage and known differences
 - [Third-party](docs/third-party.md) — dependencies and their licences
 
+## Acknowledgements
+
+Thanks to SocialSisterYi and the Bilibili API Collect contributors for
+documenting the video metadata, WBI signatures, and DASH audio interfaces used
+by Golalink's Bilibili integration.
+[Original project](https://github.com/SocialSisterYi/bilibili-API-collect) ·
+[Documentation in the watermelon1024 fork](https://github.com/watermelon1024/bilibili-API-collect)
+
 ## Licence
 
 GNU General Public License v3.0, full text in [LICENSE](LICENSE).

@@ -103,9 +103,13 @@ the highest-bandwidth stream in `dash.audio` with a usable HTTPS URL. The CDN
 request includes the video referer and uses byte ranges. Public videos can play
 anonymously. Set [`bilibiliSessdata`](configuration.md#sources) to use an account
 session for video access. The session cookie is sent only to the HTTPS Bilibili
-API. Native playback works with yt-dlp disabled. See the Bilibili API
-references for [video metadata](https://github.com/watermelon1024/bilibili-API-collect/blob/master/docs/video/info.md)
-and [stream URLs](https://github.com/watermelon1024/bilibili-API-collect/blob/master/docs/video/videostream_url.md).
+API. Native playback works with yt-dlp disabled.
+
+The implementation follows Bilibili API Collect documentation by SocialSisterYi
+and contributors, as available in the watermelon1024 fork.
+[Video metadata](https://github.com/watermelon1024/bilibili-API-collect/blob/master/docs/video/info.md) ·
+[WBI signatures](https://github.com/watermelon1024/bilibili-API-collect/blob/master/docs/misc/sign/wbi.md) ·
+[DASH stream URLs](https://github.com/watermelon1024/bilibili-API-collect/blob/master/docs/video/videostream_url.md)
 
 ## Spotify
 

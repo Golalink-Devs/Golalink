@@ -239,6 +239,13 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath \
 - [相容性](docs/compatibility.md) —— Lavalink v4 涵蓋範圍與已知差異
 - [第三方](docs/third-party.md) —— 相依套件與其授權
 
+## 致謝
+
+感謝 SocialSisterYi 與 Bilibili API Collect 的貢獻者整理影片資訊、WBI 簽名與 DASH
+音訊介面，供 Golalink 整合 Bilibili 時參考。
+[原專案](https://github.com/SocialSisterYi/bilibili-API-collect) ·
+[watermelon1024 fork 的參考文件](https://github.com/watermelon1024/bilibili-API-collect)
+
 ## 授權
 
 GNU General Public License v3.0，全文在 [LICENSE](LICENSE)。
