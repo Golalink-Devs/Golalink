@@ -62,7 +62,7 @@ func New(c config.Config) *Service {
 		Spotify:    &Spotify{client: h, clientID: c.SpotifyClientID, secret: c.SpotifyClientSecret, refreshToken: c.SpotifyRefreshToken, market: c.SpotifyMarket, baseURL: "https://api.spotify.com/v1", tokenURL: "https://accounts.spotify.com/api/token"},
 		Deezer:     &Deezer{client: h, baseURL: "https://api.deezer.com"},
 		SoundCloud: &SoundCloud{client: h, apiBaseURL: c.SoundCloudAPIEndpoint, webBaseURL: c.SoundCloudWebEndpoint, override: c.SoundCloudClientID, ttl: c.SoundCloudClientIDTTL()},
-		bilibili:   &bilibiliSource{client: h},
+		bilibili:   &bilibiliSource{client: h, sessdata: c.BilibiliSESSDATA},
 		ctx:        ctx,
 		cancel:     cancel,
 		loads:      make(chan struct{}, c.MaxConcurrentLoads),

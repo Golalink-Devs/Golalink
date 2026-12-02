@@ -19,11 +19,24 @@ type bilibiliTestTransport func(*http.Request) (*http.Response, error)
 func (f bilibiliTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestBilibiliLoadsPartAndOpensDASHAudio(t *testing.T) {
+	t.Run("anonymous", func(t *testing.T) { testBilibiliPlayback(t, "") })
+	t.Run("with session", func(t *testing.T) { testBilibiliPlayback(t, "example%2Csession") })
+}
+
+func testBilibiliPlayback(t *testing.T, sessdata string) {
+	t.Helper()
 	const bvid = "BV1rp4y1e745"
 	const videoURL = bilibiliWeb + "video/" + bvid + "/"
 	const audio = "example DASH audio bytes"
 	var views, navs, playURLs, primaryRequests int
 	transport := bilibiliTestTransport(func(r *http.Request) (*http.Response, error) {
+		wantCookie := ""
+		if sessdata != "" && r.URL.Scheme == "https" && r.URL.Host == "api.bilibili.com" {
+			wantCookie = "SESSDATA=" + sessdata
+		}
+		if r.Header.Get("Cookie") != wantCookie || (sessdata != "" && strings.Contains(r.URL.RawQuery, sessdata)) {
+			t.Errorf("unexpected session handling for %s %s", r.URL.Host, r.URL.Path)
+		}
 		w := httptest.NewRecorder()
 		switch r.URL.Host + r.URL.Path {
 		case "b23.tv/example":
@@ -38,12 +51,19 @@ func TestBilibiliLoadsPartAndOpensDASHAudio(t *testing.T) {
 			fmt.Fprintf(w, `{"code":0,"data":{"bvid":%q,"title":"Video","owner":{"name":"Uploader"},"pic":"https://i0.hdslb.com/image.jpg","pages":[{"page":1,"cid":11,"part":"Intro","duration":7},{"page":2,"cid":42,"part":"Main","duration":82}]}}`, bvid)
 		case "api.bilibili.com/x/web-interface/nav":
 			navs++
-			fmt.Fprint(w, `{"code":-101,"data":{"wbi_img":{"img_url":"https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png","sub_url":"https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png"}}}`)
+			code := 0
+			if sessdata == "" {
+				code = -101
+			}
+			fmt.Fprintf(w, `{"code":%d,"data":{"wbi_img":{"img_url":"https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png","sub_url":"https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png"}}}`, code)
 		case "api.bilibili.com/x/player/wbi/playurl":
 			playURLs++
 			q := r.URL.Query()
 			if q.Get("bvid") != bvid || q.Get("cid") != "42" || q.Get("fnval") != "16" || q.Get("wts") == "" || len(q.Get("w_rid")) != 32 {
 				t.Errorf("unexpected playurl query: %s", r.URL.RawQuery)
+			}
+			if q.Has("gaia_source") != (sessdata == "") {
+				t.Errorf("unexpected gaia_source setting: %s", r.URL.RawQuery)
 			}
 			if playURLs == 1 {
 				fmt.Fprint(w, `{"code":0,"data":{"dash":{"video":[{"bandwidth":9999,"baseUrl":"https://cdn.bilivideo.com/video.m4s"}],"audio":[{"bandwidth":64000,"baseUrl":"https://cdn.bilivideo.com/low.m4s"},{"bandwidth":192000,"base_url":"https://cdn.bilivideo.com/primary.m4s","backup_url":["https://cdn.bilivideo.com/backup.m4s"]}]}}}`)
@@ -67,6 +87,7 @@ func TestBilibiliLoadsPartAndOpensDASHAudio(t *testing.T) {
 	})
 	c := config.Default()
 	c.YTDLPEnabled = false
+	c.BilibiliSESSDATA = sessdata
 	s := New(c)
 	t.Cleanup(s.Close)
 	s.HTTP.Transport = transport
@@ -120,6 +141,41 @@ func TestBilibiliLoadsPartAndOpensDASHAudio(t *testing.T) {
 	}
 	if views != 5 || playURLs != 2 || navs != 1 || primaryRequests != 1 {
 		t.Fatalf("unexpected requests: view=%d playurl=%d nav=%d primary=%d", views, playURLs, navs, primaryRequests)
+	}
+}
+
+func TestBilibiliSessionErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name, redirect, want string
+	}{
+		{name: "expired session", want: "rejected the configured SESSDATA session"},
+		{name: "untrusted redirect", redirect: "https://sub.api.bilibili.com/other", want: "HTTP 302"},
+		{name: "insecure redirect", redirect: "http://api.bilibili.com/other", want: "HTTP 302"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const sessdata = "test-session-value"
+			const navURL = bilibiliAPI + "/x/web-interface/nav"
+			b := &bilibiliSource{sessdata: sessdata, client: &http.Client{
+				Transport: bilibiliTestTransport(func(r *http.Request) (*http.Response, error) {
+					if r.URL.String() != navURL {
+						t.Errorf("followed unexpected redirect to %s", r.URL)
+						return nil, fmt.Errorf("unexpected redirect")
+					}
+					w := httptest.NewRecorder()
+					if tc.redirect != "" {
+						w.Header().Set("Location", tc.redirect)
+						w.WriteHeader(http.StatusFound)
+					} else {
+						fmt.Fprintf(w, `{"code":-101,"message":%q}`, sessdata)
+					}
+					return w.Result(), nil
+				}),
+			}}
+			_, err := b.signingKey(t.Context())
+			if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), sessdata) {
+				t.Errorf("signingKey error = %v, want %q without session data", err, tc.want)
+			}
+		})
 	}
 }
 

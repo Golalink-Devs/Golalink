@@ -100,8 +100,10 @@ video URL to select the second part. The default is the first part.
 Golalink reads the video metadata and part CID through the WBI view endpoint
 when loading the track. At playback it signs a WBI play URL request and selects
 the highest-bandwidth stream in `dash.audio` with a usable HTTPS URL. The CDN
-request includes the video referer and uses byte ranges. Public video playback
-requires no account or yt-dlp. See the Bilibili API
+request includes the video referer and uses byte ranges. Public videos can play
+anonymously. Set [`bilibiliSessdata`](configuration.md#sources) to use an account
+session for video access. The session cookie is sent only to the HTTPS Bilibili
+API. Native playback works with yt-dlp disabled. See the Bilibili API
 references for [video metadata](https://github.com/watermelon1024/bilibili-API-collect/blob/master/docs/video/info.md)
 and [stream URLs](https://github.com/watermelon1024/bilibili-API-collect/blob/master/docs/video/videostream_url.md).
 

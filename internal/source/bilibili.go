@@ -36,7 +36,8 @@ var (
 )
 
 type bilibiliSource struct {
-	client *http.Client
+	client   *http.Client
+	sessdata string
 
 	mu        sync.Mutex
 	wbiKey    string
@@ -69,6 +70,12 @@ func bilibiliVideoHost(host string) bool {
 	}
 }
 
+func (b *bilibiliSource) doWithoutRedirects(req *http.Request) (*http.Response, error) {
+	client := *b.client
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return client.Do(req)
+}
+
 // expandShortLink reads the redirect and lets the video parser validate its
 // destination. Metadata always comes from the API, so no video page is fetched.
 func (b *bilibiliSource) expandShortLink(ctx context.Context, u *url.URL) (*url.URL, error) {
@@ -76,14 +83,12 @@ func (b *bilibiliSource) expandShortLink(ctx context.Context, u *url.URL) (*url.
 	if !bilibiliShortCode.MatchString(code) {
 		return nil, errors.New("invalid Bilibili short link")
 	}
-	client := *b.client
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://b23.tv/"+code, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", bilibiliUserAgent)
-	res, err := client.Do(req)
+	res, err := b.doWithoutRedirects(req)
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +191,14 @@ func (b *bilibiliSource) get(ctx context.Context, endpoint, query string, dst an
 	}
 	req.Header.Set("User-Agent", bilibiliUserAgent)
 	req.Header.Set("Referer", bilibiliWeb)
-	res, err := b.client.Do(req)
+	var res *http.Response
+	if b.sessdata == "" {
+		res, err = b.client.Do(req)
+	} else {
+		req.AddCookie(&http.Cookie{Name: "SESSDATA", Value: b.sessdata})
+		// Keep the login cookie on the exact HTTPS API origin across redirects.
+		res, err = b.doWithoutRedirects(req)
+	}
 	if err != nil {
 		return err
 	}
@@ -201,6 +213,9 @@ func (b *bilibiliSource) get(ctx context.Context, endpoint, query string, dst an
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&reply); err != nil {
 		return fmt.Errorf("decode Bilibili %s response: %w", endpoint, err)
+	}
+	if reply.Code == -101 && b.sessdata != "" {
+		return errors.New("Bilibili rejected the configured SESSDATA session")
 	}
 	// Anonymous nav requests still return the web signing keys with code -101.
 	if reply.Code != 0 && !(endpoint == "/x/web-interface/nav" && reply.Code == -101) {
@@ -269,7 +284,10 @@ type bilibiliDASHAudio struct {
 }
 
 func (b *bilibiliSource) audioURLs(ctx context.Context, bvid, cid string) ([]string, error) {
-	query := url.Values{"bvid": {bvid}, "cid": {cid}, "fnval": {"16"}, "fnver": {"0"}, "gaia_source": {"view-card"}}
+	query := url.Values{"bvid": {bvid}, "cid": {cid}, "fnval": {"16"}, "fnver": {"0"}}
+	if b.sessdata == "" {
+		query.Set("gaia_source", "view-card")
+	}
 	var media struct {
 		DASH struct {
 			Audio []bilibiliDASHAudio `json:"audio"`

@@ -148,6 +148,9 @@ Copy-Item config.example.yaml config.yaml
 
 [設定](docs/configuration.md)文件記載了每個選項與環境變數。
 
+要播放需要登入的 Bilibili 影片，可將帳號的 `SESSDATA` Cookie 值填入 `bilibiliSessdata`，
+或透過 `GOLALINK_BILIBILI_SESSDATA` 環境變數傳入。
+
 ## 連接機器人
 
 用支援 v4.2 `channelId` 的客戶端，指向 Golalink：

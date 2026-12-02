@@ -256,6 +256,7 @@ to a plain ASCII rendering.
 | `soundcloudWebEndpoint` | `https://soundcloud.com` | Site read to discover a client id |
 | `soundcloudClientId` | empty | Pin a client id instead of discovering one |
 | `soundcloudClientIdTtlSeconds` | `21600` | How long a discovered client id is reused |
+| `bilibiliSessdata` | empty | Bilibili `SESSDATA` session cookie value. Empty uses anonymous playback |
 | `spotifyClientId` | empty | Spotify application client id |
 | `spotifyClientSecret` | empty | Spotify application client secret |
 | `spotifyRefreshToken` | empty | User authorisation refresh token |
@@ -268,6 +269,13 @@ Spotify client id and secret must be set together. A refresh token additionally
 requires the client id and secret, and any Spotify credential requires a market.
 Turning `youtubeNative` or `soundcloudNative` off also requires the corresponding
 endpoints to be set.
+
+For Bilibili login, sign in on `www.bilibili.com` and copy the value of the
+`SESSDATA` cookie from your browser's developer tools. Put the value in
+`bilibiliSessdata` or `GOLALINK_BILIBILI_SESSDATA`. The environment variable
+overrides the config file and the supplied Compose service passes it through
+when set. All Lavalink clients on the node share this Bilibili account session.
+Keep the value private and restart the node after replacing an expired session.
 
 See [Sources](sources.md) for what each one does and where it stops.
 
@@ -430,6 +438,7 @@ string to force the empty value.
 | `GOLALINK_SOUNDCLOUD_API_ENDPOINT` | `soundcloudApiEndpoint` |
 | `GOLALINK_SOUNDCLOUD_WEB_ENDPOINT` | `soundcloudWebEndpoint` |
 | `GOLALINK_SOUNDCLOUD_CLIENT_ID` | `soundcloudClientId` |
+| `GOLALINK_BILIBILI_SESSDATA` | `bilibiliSessdata` |
 | `GOLALINK_DEEZER_API_ENDPOINT` | `deezerApiEndpoint` |
 | `SPOTIFY_CLIENT_ID` | `spotifyClientId` |
 | `SPOTIFY_CLIENT_SECRET` | `spotifyClientSecret` |

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"strings"
@@ -63,6 +64,8 @@ type Config struct {
 	SoundCloudWebEndpoint       string `json:"soundcloudWebEndpoint" yaml:"soundcloudWebEndpoint"`
 	SoundCloudClientID          string `json:"soundcloudClientId" yaml:"soundcloudClientId"`
 	SoundCloudClientIDTTLSecond int    `json:"soundcloudClientIdTtlSeconds" yaml:"soundcloudClientIdTtlSeconds"`
+
+	BilibiliSESSDATA string `json:"bilibiliSessdata" yaml:"bilibiliSessdata"`
 
 	SpotifyClientID     string `json:"spotifyClientId" yaml:"spotifyClientId"`
 	SpotifyClientSecret string `json:"spotifyClientSecret" yaml:"spotifyClientSecret"`
@@ -221,6 +224,7 @@ func Load(path string) (Config, error) {
 		"GOLALINK_SOUNDCLOUD_API_ENDPOINT": &c.SoundCloudAPIEndpoint,
 		"GOLALINK_SOUNDCLOUD_WEB_ENDPOINT": &c.SoundCloudWebEndpoint,
 		"GOLALINK_SOUNDCLOUD_CLIENT_ID":    &c.SoundCloudClientID,
+		"GOLALINK_BILIBILI_SESSDATA":       &c.BilibiliSESSDATA,
 		"GOLALINK_DEEZER_API_ENDPOINT":     &c.DeezerAPIEndpoint,
 		"SPOTIFY_CLIENT_ID":                &c.SpotifyClientID,
 		"SPOTIFY_CLIENT_SECRET":            &c.SpotifyClientSecret,
@@ -289,6 +293,12 @@ func (c Config) Validate() error {
 	}
 	if c.SoundCloudNative && (c.SoundCloudAPIEndpoint == "" || c.SoundCloudWebEndpoint == "") {
 		return errors.New("soundcloudApiEndpoint and soundcloudWebEndpoint are required while soundcloudNative is on")
+	}
+	if value := c.BilibiliSESSDATA; value != "" {
+		cookie := http.Cookie{Name: "SESSDATA", Value: value}
+		if strings.HasPrefix(value, "SESSDATA=") || strings.Contains(value, " ") || cookie.Valid() != nil {
+			return errors.New("bilibiliSessdata must contain only the Bilibili SESSDATA cookie value")
+		}
 	}
 	for k, v := range map[string]int{"maxPlayers": c.MaxPlayers, "maxSessions": c.MaxSessions, "maxConcurrentLoads": c.MaxConcurrentLoads, "maxPlaylistTracks": c.MaxPlaylistTracks, "searchResults": c.SearchResults, "cacheEntries": c.CacheEntries, "cacheTtlSeconds": c.CacheTTLSeconds, "loadTimeoutSeconds": c.LoadTimeoutSeconds, "playerUpdateSeconds": c.PlayerUpdateSeconds, "statsSeconds": c.StatsSeconds, "eventBuffer": c.EventBuffer, "soundcloudClientIdTtlSeconds": c.SoundCloudClientIDTTLSecond} {
 		if v < 1 || v > 100000 {

@@ -32,6 +32,9 @@ soundcloudWebEndpoint: https://soundcloud.com
 soundcloudClientId: ""                     # empty scrapes and caches one
 soundcloudClientIdTtlSeconds: 21600
 
+# --- Bilibili ---
+bilibiliSessdata: ""                       # optional SESSDATA cookie value
+
 # --- Spotify ---
 spotifyClientId: ""                        # Spotify application client id
 spotifyClientSecret: ""                    # Spotify application client secret

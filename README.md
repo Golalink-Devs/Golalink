@@ -161,6 +161,9 @@ without listening.
 [Configuration](docs/configuration.md) documents every option and environment
 variable.
 
+For videos that require Bilibili login, set `bilibiliSessdata` or
+`GOLALINK_BILIBILI_SESSDATA` to the account's `SESSDATA` cookie value.
+
 ## Connecting a bot
 
 Use a client that supports the v4.2 voice `channelId`, and point it at Golalink:
