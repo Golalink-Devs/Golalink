@@ -3,7 +3,7 @@ services:
     # Build from this checkout, or use the published multi-architecture image by
     # commenting the build line and uncommenting the image one.
     build: .
-    # image: ghcr.io/golalink/golalink:latest
+    # image: ghcr.io/golalink-devs/golalink:latest
     init: true
     ports:
       - "127.0.0.1:2333:2333"

@@ -875,7 +875,7 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	if s.config.SpotifyClientID != "" {
 		sources = append(sources, "spotify")
 	}
-	sources = append(sources, "deezer")
+	sources = append(sources, "deezer", "bilibili")
 	_, _, cpuAvailable := s.cpu.Values()
 	s.json(w, 200, protocol.Object{"version": protocol.Object{"semver": APIVersion + "+golalink." + Version, "major": 4, "minor": 2, "patch": 2, "preRelease": "", "build": "golalink." + Version}, "buildTime": int64(0), "git": protocol.Object{"branch": "unknown", "commit": "unknown", "commitTime": int64(0)}, "jvm": runtime.Version(), "lavaplayer": "ffmpeg", "sourceManagers": sources, "filters": audio.FilterNames, "plugins": []any{}, "golalink": protocol.Object{"version": Version, "apiCompatibility": "4.2", "dave": "dave-go", "cpuStatsAvailable": cpuAvailable}})
 }

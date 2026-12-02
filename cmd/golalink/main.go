@@ -107,13 +107,13 @@ func run() error {
 		c.FFmpeg = ffmpeg
 		logger.Debug("media helper ready", "ffmpeg", ffmpeg)
 	}
-	// Native clients cover YouTube and SoundCloud on their own, so a missing
+	// Native clients cover YouTube, SoundCloud and Bilibili, so a missing
 	// yt-dlp only removes the fallback and the generic extractors.
 	if !c.YTDLPEnabled {
 		logger.Info("yt-dlp fallback disabled; native sources only")
 	} else if resolved, err := resolver.Resolve(helpers, "yt-dlp", c.YTDLP); err != nil {
 		c.YTDLPEnabled = false
-		logger.Warn("yt-dlp unavailable; native YouTube and SoundCloud still work, but the fallback and generic extractors are unavailable", "error", err)
+		logger.Warn("yt-dlp unavailable, so fallback and generic extractors are disabled", "error", err)
 	} else {
 		c.YTDLP = resolved
 		logger.Info("yt-dlp fallback available", "path", resolved)
@@ -236,6 +236,6 @@ func sourceSummary(c config.Config) string {
 	if c.SpotifyRefreshToken != "" {
 		on = append(on, "spotify(user-token)")
 	}
-	on = append(on, "deezer", "http")
+	on = append(on, "deezer", "bilibili(native)", "http")
 	return strings.Join(on, ",")
 }

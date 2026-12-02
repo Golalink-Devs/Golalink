@@ -21,7 +21,6 @@ var (
 	errNoAudioTrack   = errors.New("pure: mp4 has no audio track")
 	errNoASC          = errors.New("pure: mp4 audio track has no AudioSpecificConfig")
 	errNoSamples      = errors.New("pure: mp4 audio track has no samples")
-	errFragmented     = errors.New("pure: mp4 keeps its samples in fragments and the source cannot seek")
 	errHeaderTooBig   = errors.New("pure: mp4 header is unreasonably large")
 )
 
@@ -38,8 +37,7 @@ const maxSamples = 16 << 20
 // before converting it to int or allocating memory for the sample.
 const maxAACSampleSize = 64 << 10
 
-// mp4Audio reads the audio track of a progressive MP4 that has already been
-// positioned at the first byte of its media data.
+// mp4Audio reads the audio samples of a progressive or fragmented MP4.
 type mp4Audio struct {
 	r io.Reader
 	// consumed is the file offset of the next byte r will return.
@@ -54,6 +52,10 @@ type mp4Audio struct {
 	// priming is the encoder delay the track asks to be dropped, in samples at
 	// the track's own rate.
 	priming int
+	// Fragmented files refill the sample tables one moof at a time. mediaEnd
+	// marks the end of the mdat currently being read.
+	fragmentTrack uint32
+	mediaEnd      int64
 }
 
 // sample returns the next access unit, skipping over anything between samples.
@@ -61,24 +63,30 @@ type mp4Audio struct {
 // exactly like an audio-only one.
 func (m *mp4Audio) sample() ([]byte, error) {
 	if m.next >= len(m.sizes) {
-		return nil, io.EOF
+		if m.fragmentTrack == 0 {
+			return nil, io.EOF
+		}
+		if err := m.readFragment(); err != nil {
+			return nil, err
+		}
 	}
 	rawSize := m.sizes[m.next]
 	if rawSize > maxAACSampleSize {
 		return nil, fmt.Errorf("pure: mp4 AAC sample %d is too large (%d bytes)", m.next, rawSize)
 	}
 	target := m.offsets[m.next]
+	if m.fragmentTrack != 0 {
+		if err := m.positionFragmentSample(target, int64(rawSize)); err != nil {
+			return nil, err
+		}
+	}
 	if target < m.consumed {
 		// The media is not laid out in file order, which this forward reader
 		// cannot follow.
 		return nil, fmt.Errorf("pure: mp4 sample %d is behind the read position", m.next)
 	}
-	if skip := target - m.consumed; skip > 0 {
-		n, err := io.CopyN(io.Discard, m.r, skip)
-		m.consumed += n
-		if err != nil {
-			return nil, err
-		}
+	if err := m.skipTo(target); err != nil {
+		return nil, err
 	}
 	size := int(rawSize)
 	au := make([]byte, size)
@@ -90,9 +98,18 @@ func (m *mp4Audio) sample() ([]byte, error) {
 	return au, nil
 }
 
+func (m *mp4Audio) skipTo(target int64) error {
+	if target <= m.consumed {
+		return nil
+	}
+	n, err := io.CopyN(io.Discard, m.r, target-m.consumed)
+	m.consumed += n
+	return err
+}
+
 // openMP4 walks the top level boxes, keeps the moov and stops at the media. The
 // reader is left positioned at the first byte of the mdat payload.
-func openMP4(r io.Reader, seeker io.ReadSeeker) (*mp4Audio, error) {
+func openMP4(r io.Reader) (*mp4Audio, error) {
 	var moov []byte
 	var consumed int64
 	for {
@@ -120,12 +137,7 @@ func openMP4(r io.Reader, seeker io.ReadSeeker) (*mp4Audio, error) {
 			consumed += body
 			moov = buf
 			if findBox(moov, "mvex") != nil {
-				// A fragmented file says in its header that the samples are not
-				// there, so the file has to be walked again to find them.
-				if seeker == nil {
-					return nil, errFragmented
-				}
-				return fragmentedMP4(seeker, moov)
+				return fragmentedMP4(r, consumed, moov)
 			}
 		case "mdat":
 			if moov == nil {
@@ -148,7 +160,7 @@ func openMP4(r io.Reader, seeker io.ReadSeeker) (*mp4Audio, error) {
 func openAnyMP4(head []byte, r io.Reader, seeker io.ReadSeeker) (*Decoder, error) {
 	switch mp4LayoutOf(head) {
 	case mp4HeaderFirst:
-		m, err := openMP4(r, seeker)
+		m, err := openMP4(r)
 		if err != nil {
 			return nil, err
 		}
@@ -166,7 +178,7 @@ func openAnyMP4(head []byte, r io.Reader, seeker io.ReadSeeker) (*Decoder, error
 	// The peek ended before either box did, so read forward and fall back to
 	// seeking when the header turns out to be at the end. The reader may already
 	// have been consumed by then, which is why the seeker is used instead.
-	m, err := openMP4(r, seeker)
+	m, err := openMP4(r)
 	if err == nil {
 		return aacFromMP4(m)
 	}

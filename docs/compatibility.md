@@ -91,7 +91,7 @@ information and keeps the response smaller.
 | Configuration | `application.yml` | `config.yaml`, and `config.json` still loads |
 | Log levels and format | `logback.xml` | `logLevel`, `logFormat`, `logColor`, `logDirectory` in the same file |
 | Failed requests | Whatever Logback is configured for | Always logged: 4xx at `warn`, 5xx at `error`, with method, path, status, size, source and duration |
-| `/v4/info` `sourceManagers` | The loaded source managers | The sources that actually work, including non-standard names `yt-dlp` and `deezer` |
+| `/v4/info` `sourceManagers` | The loaded source managers | Enabled sources, including `yt-dlp`, `deezer` and `bilibili` |
 
 ## Upstream limits
 
@@ -112,6 +112,10 @@ The client id is scraped from the site's JavaScript bundle and cached; the page
 sometimes serves a stub without a bundle, in which case `/discover` is tried, and
 if both fail the load falls back to yt-dlp and the playback error names both
 reasons.
+
+**Bilibili.** The native client plays the DASH audio track of public
+user-uploaded videos. Video URLs can select a part with `?p=`. See the
+[supported Bilibili identifiers](sources.md#bilibili).
 
 **Spotify.** Spotify is used for metadata only. A track is matched to a YouTube
 source by title, artist and duration, and playback is that YouTube audio; Spotify

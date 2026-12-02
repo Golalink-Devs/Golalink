@@ -1,11 +1,11 @@
 # Golalink
 
-[![ci](https://github.com/Golalink/Golalink/actions/workflows/ci.yml/badge.svg)](https://github.com/Golalink/Golalink/actions/workflows/ci.yml)
-[![release](https://img.shields.io/github/v/release/Golalink/Golalink?sort=semver)](https://github.com/Golalink/Golalink/releases/latest)
-[![nightly](https://github.com/Golalink/Golalink/actions/workflows/nightly.yml/badge.svg)](https://github.com/Golalink/Golalink/actions/workflows/nightly.yml)
-[![container](https://img.shields.io/badge/ghcr.io-golalink-2496ED?logo=docker&logoColor=white)](https://github.com/Golalink/Golalink/pkgs/container/golalink)
-[![licence](https://img.shields.io/github/license/Golalink/Golalink)](LICENSE)
-[![go](https://img.shields.io/github/go-mod/go-version/Golalink/Golalink)](go.mod)
+[![ci](https://github.com/Golalink-Devs/Golalink/actions/workflows/ci.yml/badge.svg)](https://github.com/Golalink-Devs/Golalink/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/Golalink-Devs/Golalink?include_prereleases)](https://github.com/Golalink-Devs/Golalink/releases)
+[![nightly](https://github.com/Golalink-Devs/Golalink/actions/workflows/nightly.yml/badge.svg)](https://github.com/Golalink-Devs/Golalink/actions/workflows/nightly.yml)
+[![container](https://img.shields.io/badge/ghcr.io-golalink-2496ED?logo=docker&logoColor=white)](https://github.com/Golalink-Devs/Golalink/pkgs/container/golalink)
+[![licence](https://img.shields.io/github/license/Golalink-Devs/Golalink)](LICENSE)
+[![go](https://img.shields.io/github/go-mod/go-version/Golalink-Devs/Golalink)](go.mod)
 
 **English** · [繁體中文](README.zh-TW.md)
 
@@ -20,6 +20,7 @@ token. FFmpeg and yt-dlp are optional.
 ## Features
 
 - Lavalink v4 track loading, player and session management, `info` and `stats`.
+- Native YouTube, SoundCloud and Bilibili playback. Bilibili uses the DASH audio track.
 - WebSocket events: `ready`, `stats`, `playerUpdate`, track start/end/exception/stuck, voice closed.
 - Session resuming, with events buffered while a client is reconnecting.
 - 48 kHz stereo Opus at 20 ms per packet: volume, pause, seek, stop, `endTime`, `noReplace`, `userData`.
@@ -34,37 +35,41 @@ token. FFmpeg and yt-dlp are optional.
 
 ### Prebuilt binaries
 
-Every release carries an archive per platform, plus `checksums.txt`:
+Download the archive for your platform and `checksums.txt` from
+[GitHub Releases](https://github.com/Golalink-Devs/Golalink/releases).
+For example, on Linux x86-64, replace `VERSION` with the version in the archive name.
 
 ```sh
-curl -LO https://github.com/Golalink/Golalink/releases/latest/download/golalink_v0.1.0_linux_amd64.tar.gz
-tar -xzf golalink_v0.1.0_linux_amd64.tar.gz
-./golalink_v0.1.0_linux_amd64/golalink
+tar -xzf golalink_VERSION_linux_amd64.tar.gz
+export GOLALINK_PASSWORD='a-long-random-password'
+./golalink_VERSION_linux_amd64/golalink
 ```
 
 | Platform | Architectures |
 |---|---|
-| Windows | x86, x86-64, ARM64 |
-| Linux | x86, x86-64, ARMv6, ARMv7, ARM64, LoongArch64, MIPS, MIPS LE, MIPS64, MIPS64 LE, POWER8, POWER8 LE, RISC-V 64, s390x |
+| Windows | x86-64 |
+| Linux | x86-64, ARM64 |
 | macOS | x86-64, Apple silicon |
-| Container | `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/386`, `linux/ppc64le`, `linux/s390x` |
+| Container | `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/ppc64le` |
 
-A build from the latest commit on the default branch is published as a nightly
-prerelease. It is not a release: use a tagged version for anything you depend on.
+The [nightly prerelease](https://github.com/Golalink-Devs/Golalink/releases/tag/nightly)
+is updated when the nightly workflow is run manually.
 
 ### Container
 
 ```sh
+docker build -t golalink .
 docker run -d --name golalink \
   -p 127.0.0.1:2333:2333 \
   -e GOLALINK_PASSWORD=a-long-random-password \
   -v golalink-tools:/app/.tools \
-  ghcr.io/golalink/golalink:latest
+  golalink
 ```
 
-The image already contains FFmpeg. yt-dlp is downloaded into the volume on first
-start and reused afterwards. It runs as a non-root user on a read-only
-filesystem.
+The release workflows publish to `ghcr.io/golalink-devs/golalink` with the
+`latest` tag for releases and the `nightly` tag for manual builds. The image
+contains FFmpeg, downloads yt-dlp into the volume on first start, and runs as a
+non-root user. The Docker Compose example below uses a read-only filesystem.
 
 ### From source
 
@@ -89,7 +94,7 @@ Both helpers are optional:
 - Without FFmpeg the node starts and plays everything the in-process pipeline
   covers. Only HE-AAC, multichannel AAC, and Vorbis or AAC inside WebM fail to
   load. Naming `none` switches it off and stops it being downloaded.
-- yt-dlp is only a fallback, because YouTube and SoundCloud are handled natively.
+- YouTube, SoundCloud and Bilibili all have native clients. yt-dlp is optional.
   It is downloaded on first start when `autoDownload` is on.
 
 See [Configuration](docs/configuration.md#media-tools).
@@ -177,6 +182,10 @@ Take the `encoded` value from one result and send it as `track.encoded` in
 `PATCH /v4/sessions/{sessionId}/players/{guildId}`, together with the `voice`
 object built from your bot's voice state and voice server events.
 
+To load a Bilibili video, pass a URL such as
+`https://www.bilibili.com/video/BV1GJ411x7h7/` as the `identifier`. Append `?p=2`
+to select the second part of a multipart video.
+
 Two details trip people up. A search result cannot be used as a single track
 `identifier`, so pass the `encoded` value instead. And playback has started when
 `TrackStartEvent` arrives, not when the REST call returns.
@@ -207,7 +216,7 @@ internal/logging/   console and file logs, startup wordmark
 internal/tools/     media helper lookup and downloads
 internal/server/    HTTP, WebSocket, sessions, metrics, lyrics routes
 internal/player/    playback state, events and cancellation
-internal/source/    YouTube, SoundCloud, Spotify, Deezer, HTTP, yt-dlp
+internal/source/    YouTube, SoundCloud, Bilibili, Spotify, Deezer, HTTP, yt-dlp
 internal/audio/     FFmpeg pipeline, filters, Ogg and Opus framing
 internal/audio/pure/        in-process decoder, resampler and Opus encoder
 internal/audio/dispatch/    chooses between the two audio engines
@@ -221,11 +230,10 @@ docs/               documentation
 
 ## Building
 
-`.github/workflows/build.yml` holds the target list, and
-`.github/workflows/ci.yml` compiles all of it on every change, so a target is
-never found broken only when a tag is pushed. `release.yml` publishes a tagged
-release to GitHub Releases and a multi-architecture image to `ghcr.io`;
-`nightly.yml` does the same for the latest commit on a schedule.
+`.github/workflows/build.yml` packages the prebuilt binaries listed above.
+`.github/workflows/ci.yml` also cross-compiles for additional targets on every
+change. `release.yml` publishes tagged releases and multi-architecture images.
+`nightly.yml` publishes a prerelease and image when run manually.
 
 To reproduce a release build locally:
 
@@ -235,13 +243,8 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath \
   -o bin/golalink ./cmd/golalink
 ```
 
-## Quick Building
-
-[Linux](/build/build-linux.sh)
-
-[MacOS](/build/build-macos.sh)
-
-[Windows](/build/build-windows.bat)
+Build scripts are available for [Linux](build/build-linux.sh),
+[macOS](build/build-macos.sh), and [Windows](build/build-windows.bat).
 
 ## Documentation
 
@@ -259,7 +262,7 @@ The GPL is a strong copyleft licence: if you distribute a modified Golalink, you
 have to pass the same freedoms on and make the corresponding source available to
 whoever receives it. Running it unmodified, or only for yourself, carries no
 extra obligation. The unmodified source is public at
-<https://github.com/Golalink/Golalink>.
+<https://github.com/Golalink-Devs/Golalink>.
 
 Third-party dependencies keep their own licences, which are compatible with the
 GPL; see [Third-party](docs/third-party.md).

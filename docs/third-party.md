@@ -122,7 +122,7 @@ is in [LICENSE](../LICENSE). Copyright (C) 2026 Golalink contributors.
 
 Because the GPL is a strong copyleft licence, anyone who distributes a modified
 version has to offer the corresponding source to whoever receives it. The
-unmodified source is already public at <https://github.com/Golalink/Golalink>, so
+unmodified source is already public at <https://github.com/Golalink-Devs/Golalink>, so
 an unmodified deployment satisfies that on its own. Running the node as a network
 service does not by itself create any obligation, because the GPL has no
 equivalent of the AGPL's section 13.

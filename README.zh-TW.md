@@ -1,11 +1,11 @@
 # Golalink
 
-[![ci](https://github.com/Golalink/Golalink/actions/workflows/ci.yml/badge.svg)](https://github.com/Golalink/Golalink/actions/workflows/ci.yml)
-[![release](https://img.shields.io/github/v/release/Golalink/Golalink?sort=semver)](https://github.com/Golalink/Golalink/releases/latest)
-[![nightly](https://github.com/Golalink/Golalink/actions/workflows/nightly.yml/badge.svg)](https://github.com/Golalink/Golalink/actions/workflows/nightly.yml)
-[![container](https://img.shields.io/badge/ghcr.io-golalink-2496ED?logo=docker&logoColor=white)](https://github.com/Golalink/Golalink/pkgs/container/golalink)
-[![licence](https://img.shields.io/github/license/Golalink/Golalink)](LICENSE)
-[![go](https://img.shields.io/github/go-mod/go-version/Golalink/Golalink)](go.mod)
+[![ci](https://github.com/Golalink-Devs/Golalink/actions/workflows/ci.yml/badge.svg)](https://github.com/Golalink-Devs/Golalink/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/Golalink-Devs/Golalink?include_prereleases)](https://github.com/Golalink-Devs/Golalink/releases)
+[![nightly](https://github.com/Golalink-Devs/Golalink/actions/workflows/nightly.yml/badge.svg)](https://github.com/Golalink-Devs/Golalink/actions/workflows/nightly.yml)
+[![container](https://img.shields.io/badge/ghcr.io-golalink-2496ED?logo=docker&logoColor=white)](https://github.com/Golalink-Devs/Golalink/pkgs/container/golalink)
+[![licence](https://img.shields.io/github/license/Golalink-Devs/Golalink)](LICENSE)
+[![go](https://img.shields.io/github/go-mod/go-version/Golalink-Devs/Golalink)](go.mod)
 
 [English](README.md) · **繁體中文**
 
@@ -18,6 +18,7 @@ Golalink 自己跟 Discord 的語音閘道溝通。你的機器人留在主閘�
 ## 功能
 
 - Lavalink v4 的曲目載入、播放器與 session 管理、`info` 與 `stats`。
+- 原生支援 YouTube、SoundCloud 與 Bilibili。Bilibili 直接播放 DASH 音軌。
 - WebSocket 事件：`ready`、`stats`、`playerUpdate`、曲目開始／結束／例外／卡住、語音連線關閉。
 - Session 續用，客戶端重連期間事件會先緩衝。
 - 48 kHz 立體聲 Opus、每包 20 ms：音量、暫停、seek、停止、`endTime`、`noReplace`、`userData`。
@@ -33,35 +34,39 @@ Golalink 自己跟 Discord 的語音閘道溝通。你的機器人留在主閘�
 
 ### 現成執行檔
 
-每個 release 都附各平台的壓縮檔，以及 `checksums.txt`：
+在 [GitHub Releases](https://github.com/Golalink-Devs/Golalink/releases) 下載對應平台的壓縮檔與 `checksums.txt`。
+以下以 Linux x86-64 為例，請把 `VERSION` 換成檔名中的版本。
 
 ```sh
-curl -LO https://github.com/Golalink/Golalink/releases/latest/download/golalink_v0.1.0_linux_amd64.tar.gz
-tar -xzf golalink_v0.1.0_linux_amd64.tar.gz
-./golalink_v0.1.0_linux_amd64/golalink
+tar -xzf golalink_VERSION_linux_amd64.tar.gz
+export GOLALINK_PASSWORD='a-long-random-password'
+./golalink_VERSION_linux_amd64/golalink
 ```
 
 | 平台 | 架構 |
 |---|---|
-| Windows | x86、x86-64、ARM64 |
-| Linux | x86、x86-64、ARMv6、ARMv7、ARM64、LoongArch64、MIPS、MIPS LE、MIPS64、MIPS64 LE、POWER8、POWER8 LE、RISC-V 64、s390x |
+| Windows | x86-64 |
+| Linux | x86-64、ARM64 |
 | macOS | x86-64、Apple silicon |
-| 容器 | `linux/amd64`、`linux/arm64`、`linux/arm/v7`、`linux/386`、`linux/ppc64le`、`linux/s390x` |
+| 容器 | `linux/amd64`、`linux/arm64`、`linux/arm/v7`、`linux/ppc64le` |
 
-預設分支最新提交的建置會以 nightly 預先發行版發布。那不是正式版本，要依賴的話請用有 tag 的版本。
+手動執行 nightly 工作流程時，會更新 [nightly 預先發行版](https://github.com/Golalink-Devs/Golalink/releases/tag/nightly)。
 
 ### 容器
 
 ```sh
+docker build -t golalink .
 docker run -d --name golalink \
   -p 127.0.0.1:2333:2333 \
   -e GOLALINK_PASSWORD=a-long-random-password \
   -v golalink-tools:/app/.tools \
-  ghcr.io/golalink/golalink:latest
+  golalink
 ```
 
-映像裡已經有 FFmpeg。yt-dlp 會在第一次啟動時下載到 volume 裡，之後重複使用。
-容器以非 root 使用者、在唯讀檔案系統上執行。
+工作流程會將映像發布到 `ghcr.io/golalink-devs/golalink`，正式發行使用 `latest`，
+手動執行 nightly 則使用 `nightly`。映像裡已經有 FFmpeg。yt-dlp 會在第一次啟動時
+下載到 volume 裡，之後重複使用。
+容器以非 root 使用者執行。下方的 Docker Compose 範例使用唯讀檔案系統。
 
 ### 從原始碼建置
 
@@ -83,7 +88,7 @@ FFmpeg（需含 libopus）是它不支援的那少數格式的備援，而且只
 - 沒有 FFmpeg，節點照樣啟動，行程內管線涵蓋的格式全部能播。只有 HE-AAC、多聲道
   AAC、以及 WebM 裡的 Vorbis 或 AAC 會載入失敗。把值寫成 `none` 就是明確關掉，
   也不會去下載。
-- yt-dlp 只是備援，因為 YouTube 和 SoundCloud 都走原生。`autoDownload` 開著時
+- YouTube、SoundCloud 和 Bilibili 都有原生支援，yt-dlp 可選用。`autoDownload` 開著時
   會在第一次啟動下載。
 
 見[設定](docs/configuration.md#media-tools)。
@@ -164,6 +169,9 @@ Authorization: your-node-password
 語音伺服器事件組出來的 `voice` 物件，送進
 `PATCH /v4/sessions/{sessionId}/players/{guildId}`。
 
+載入 Bilibili 時，將 `https://www.bilibili.com/video/BV1GJ411x7h7/` 這類網址傳給
+`identifier`。分 P 影片可在網址加上 `?p=2` 選播第二段。
+
 有兩個地方常讓人卡住。搜尋結果不能當成單一曲目的 `identifier`，要傳 `encoded`。
 還有播放開始的時機是收到 `TrackStartEvent`，不是 REST 呼叫回傳的時候。
 
@@ -192,7 +200,7 @@ internal/logging/   主控台與檔案日誌、啟動字樣
 internal/tools/     media helper 的尋找與下載
 internal/server/    HTTP、WebSocket、session、指標、歌詞路由
 internal/player/    播放狀態、事件與取消
-internal/source/    YouTube、SoundCloud、Spotify、Deezer、HTTP、yt-dlp
+internal/source/    YouTube、SoundCloud、Bilibili、Spotify、Deezer、HTTP、yt-dlp
 internal/audio/     FFmpeg 管線、濾鏡、Ogg 與 Opus 封裝
 internal/audio/pure/        行程內解碼器、重採樣器與 Opus 編碼器
 internal/audio/dispatch/    在兩個音訊引擎之間選擇
@@ -206,10 +214,9 @@ docs/               文件
 
 ## 建置
 
-目標清單放在 `.github/workflows/build.yml`，`.github/workflows/ci.yml` 會在每次
-變更時把整份清單編過一遍，所以不會等到推 tag 才發現某個目標壞掉。`release.yml`
-把有 tag 的版本發布到 GitHub Releases，並推多架構映像到 `ghcr.io`；
-`nightly.yml` 則是排程對預設分支的最新提交做一樣的事。
+`.github/workflows/build.yml` 打包上面列出的執行檔，`.github/workflows/ci.yml`
+會在每次變更時額外交叉編譯其他平台。`release.yml` 發布有標籤的版本與多架構映像。
+手動執行 `nightly.yml` 會發布預先發行版和對應的容器映像。
 
 要在本機重現 release 的建置：
 
@@ -219,13 +226,8 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath \
   -o bin/golalink ./cmd/golalink
 ```
 
-## 快速建置
-
-[Linux](/build/build-linux.sh)
-
-[MacOS](/build/build-macos.sh)
-
-[Windows](/build/build-windows.bat)
+也可使用 [Linux](build/build-linux.sh)、[macOS](build/build-macos.sh)
+和 [Windows](build/build-windows.bat) 的建置腳本。
 
 ## 文件
 
@@ -241,6 +243,6 @@ Copyright (C) 2026 Golalink contributors。
 
 GPL 是強 copyleft 授權：如果你散布修改過的 Golalink，就必須把同樣的自由傳下去，
 並把對應的原始碼提供給收到的人。原封不動地跑，或只給自己用，就沒有額外義務。
-未修改的原始碼公開在 <https://github.com/Golalink/Golalink>。
+未修改的原始碼公開在 <https://github.com/Golalink-Devs/Golalink>。
 
 第三方相依套件保有自己的授權，都與 GPL 相容；見[第三方](docs/third-party.md)。

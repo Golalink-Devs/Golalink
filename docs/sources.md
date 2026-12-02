@@ -1,7 +1,7 @@
 # Sources
 
 Golalink resolves a `loadtracks` identifier through the first source that claims
-it. YouTube and SoundCloud have native clients, so neither needs yt-dlp. Spotify
+it. YouTube, SoundCloud and Bilibili have native clients. Spotify
 and Deezer supply metadata only: the track is then matched to a YouTube source
 and played from there.
 
@@ -16,6 +16,7 @@ and played from there.
 | `sprec:<id>`, `spprev:<id>` | Spotify generated playlists |
 | `https://www.youtube.com/watch?v=<id>` | YouTube |
 | `https://soundcloud.com/...` | SoundCloud |
+| Bilibili `/video/` links, bare BV IDs, and `https://b23.tv/<code>` | Bilibili video |
 | `https://open.spotify.com/...` | Spotify |
 | `https://www.deezer.com/...` | Deezer |
 | any other `http(s)://` | Direct HTTP stream |
@@ -90,6 +91,20 @@ of seconds, which is why the head-only read is used. The front page occasionally
 serves a stub without any bundle, in which case `/discover` is tried before giving
 up. Setting `soundcloudClientId` skips scraping entirely.
 
+## Bilibili
+
+Public user-uploaded videos can be loaded by BV ID, a `/video/BV…` or
+`/video/av…` URL, or a `b23.tv` short link to one of those URLs. Use `?p=2` on a
+video URL to select the second part. The default is the first part.
+
+Golalink reads the video metadata and part CID through the WBI view endpoint
+when loading the track. At playback it signs a WBI play URL request and selects
+the highest-bandwidth stream in `dash.audio` with a usable HTTPS URL. The CDN
+request includes the video referer and uses byte ranges. Public video playback
+requires no account or yt-dlp. See the Bilibili API
+references for [video metadata](https://github.com/watermelon1024/bilibili-API-collect/blob/master/docs/video/info.md)
+and [stream URLs](https://github.com/watermelon1024/bilibili-API-collect/blob/master/docs/video/videostream_url.md).
+
 ## Spotify
 
 Spotify is used for metadata. The API is called with Client Credentials, and a
@@ -155,8 +170,7 @@ Bandcamp. It runs with `--ignore-config`, no download, and a socket timeout, and
 is pointed at Node.js as a JavaScript runtime when Node.js is on `PATH`.
 
 Set `ytDlpEnabled: false` and Golalink will not start another process for
-resolution at all. YouTube and SoundCloud keep working through their native
-clients.
+resolution. YouTube, SoundCloud and Bilibili use their native clients.
 
 ## Playback robustness
 
