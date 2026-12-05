@@ -58,6 +58,11 @@ type Config struct {
 	YoutubeEndpoint      string `json:"youtubeEndpoint" yaml:"youtubeEndpoint"`
 	YoutubeMusicEndpoint string `json:"youtubeMusicEndpoint" yaml:"youtubeMusicEndpoint"`
 	YoutubeClientVersion string `json:"youtubeClientVersion" yaml:"youtubeClientVersion"`
+	// YoutubePoToken is a Proof of Origin token generated outside the node, for
+	// example by a BotGuard attestation. It is session-bound, so it is only
+	// accepted together with the YoutubeVisitorData it was generated for.
+	YoutubePoToken     string `json:"youtubePoToken" yaml:"youtubePoToken"`
+	YoutubeVisitorData string `json:"youtubeVisitorData" yaml:"youtubeVisitorData"`
 
 	SoundCloudNative            bool   `json:"soundcloudNative" yaml:"soundcloudNative"`
 	SoundCloudAPIEndpoint       string `json:"soundcloudApiEndpoint" yaml:"soundcloudApiEndpoint"`
@@ -221,6 +226,8 @@ func Load(path string) (Config, error) {
 		"GOLALINK_YOUTUBE_ENDPOINT":        &c.YoutubeEndpoint,
 		"GOLALINK_YOUTUBE_MUSIC_ENDPOINT":  &c.YoutubeMusicEndpoint,
 		"GOLALINK_YOUTUBE_CLIENT_VERSION":  &c.YoutubeClientVersion,
+		"GOLALINK_YOUTUBE_PO_TOKEN":        &c.YoutubePoToken,
+		"GOLALINK_YOUTUBE_VISITOR_DATA":    &c.YoutubeVisitorData,
 		"GOLALINK_SOUNDCLOUD_API_ENDPOINT": &c.SoundCloudAPIEndpoint,
 		"GOLALINK_SOUNDCLOUD_WEB_ENDPOINT": &c.SoundCloudWebEndpoint,
 		"GOLALINK_SOUNDCLOUD_CLIENT_ID":    &c.SoundCloudClientID,
@@ -291,6 +298,14 @@ func (c Config) Validate() error {
 	if c.YoutubeNative && (c.YoutubeEndpoint == "" || c.YoutubeMusicEndpoint == "") {
 		return errors.New("youtubeEndpoint and youtubeMusicEndpoint are required while youtubeNative is on")
 	}
+	if (c.YoutubePoToken == "") != (c.YoutubeVisitorData == "") {
+		return errors.New("youtubePoToken and youtubeVisitorData must both be set")
+	}
+	for name, value := range map[string]string{"youtubePoToken": c.YoutubePoToken, "youtubeVisitorData": c.YoutubeVisitorData} {
+		if !tokenSafe(value) {
+			return fmt.Errorf("%s must be a single token without spaces or separators", name)
+		}
+	}
 	if c.SoundCloudNative && (c.SoundCloudAPIEndpoint == "" || c.SoundCloudWebEndpoint == "") {
 		return errors.New("soundcloudApiEndpoint and soundcloudWebEndpoint are required while soundcloudNative is on")
 	}
@@ -318,6 +333,21 @@ func (c Config) Validate() error {
 		return errors.New("spotifyMarket is required when Spotify credentials are set")
 	}
 	return nil
+}
+
+// tokenSafe accepts the base64 and base64url alphabets plus URL escapes. The
+// token is placed in a query string and in a yt-dlp extractor argument, where a
+// separator such as ";", "," or "&" would change what is being sent.
+func tokenSafe(v string) bool {
+	for _, r := range v {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case strings.ContainsRune("-_=%+/", r):
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func oneOf(v string, allowed []string) bool {

@@ -36,7 +36,28 @@ func (s *Service) ytdlpArgs() []string {
 	if _, err := exec.LookPath("node"); err == nil {
 		args = append(args, "--js-runtimes", "node")
 	}
+	if arg := s.ytdlpPoTokenArg(); arg != "" {
+		args = append(args, "--extractor-args", arg)
+	}
 	return args
+}
+
+// ytdlpPoTokenArg hands the configured Proof of Origin token to yt-dlp's
+// YouTube extractor for the web clients, which are the ones yt-dlp asks for a
+// token. visitor_data replaces the session yt-dlp would otherwise scrape, and
+// yt-dlp only honours it when the webpage and config fetches are skipped.
+func (s *Service) ytdlpPoTokenArg() string {
+	token, visitor := s.Config.YoutubePoToken, s.Config.YoutubeVisitorData
+	if token == "" || visitor == "" {
+		return ""
+	}
+	var tokens []string
+	for _, client := range []string{"web", "mweb"} {
+		for _, kind := range []string{"gvs", "player"} {
+			tokens = append(tokens, client+"."+kind+"+"+token)
+		}
+	}
+	return "youtube:po_token=" + strings.Join(tokens, ",") + ";visitor_data=" + visitor + ";player_skip=webpage,configs"
 }
 func normalizeID(id string, n int) string {
 	if youtubeID.MatchString(id) {

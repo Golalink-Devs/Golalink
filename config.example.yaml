@@ -24,6 +24,8 @@ youtubeNative: true                        # native InnerTube client
 youtubeEndpoint: https://youtubei.googleapis.com
 youtubeMusicEndpoint: https://music.youtube.com
 youtubeClientVersion: ""
+youtubePoToken: ""                         # Proof of Origin token; needs youtubeVisitorData
+youtubeVisitorData: ""                     # visitor data the PoToken was generated for
 
 # --- SoundCloud ---
 soundcloudNative: true                     # native public API client

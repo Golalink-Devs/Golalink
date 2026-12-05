@@ -251,6 +251,8 @@ to a plain ASCII rendering.
 | `youtubeEndpoint` | `https://youtubei.googleapis.com` | InnerTube host |
 | `youtubeMusicEndpoint` | `https://music.youtube.com` | Host used by `ytmsearch:` |
 | `youtubeClientVersion` | empty | Override the InnerTube client version |
+| `youtubePoToken` | empty | YouTube Proof of Origin (PO) token. Requires `youtubeVisitorData` |
+| `youtubeVisitorData` | empty | Visitor data the PO token was generated for |
 | `soundcloudNative` | `true` | Use the built-in SoundCloud client |
 | `soundcloudApiEndpoint` | `https://api-v2.soundcloud.com` | SoundCloud API host |
 | `soundcloudWebEndpoint` | `https://soundcloud.com` | Site read to discover a client id |
@@ -269,6 +271,12 @@ Spotify client id and secret must be set together. A refresh token additionally
 requires the client id and secret, and any Spotify credential requires a market.
 Turning `youtubeNative` or `soundcloudNative` off also requires the corresponding
 endpoints to be set.
+
+`youtubePoToken` and `youtubeVisitorData` are set together or not at all, because
+a PO token is bound to the visitor session it was generated for. Golalink does
+not generate tokens; produce a pair with an external PO token generator or copy
+them from a logged-out browser session. Tokens expire, so replace
+the pair and restart the node when YouTube starts refusing playback again.
 
 For Bilibili login, sign in on `www.bilibili.com` and copy the value of the
 `SESSDATA` cookie from your browser's developer tools. Put the value in
@@ -435,6 +443,8 @@ string to force the empty value.
 | `GOLALINK_YOUTUBE_ENDPOINT` | `youtubeEndpoint` |
 | `GOLALINK_YOUTUBE_MUSIC_ENDPOINT` | `youtubeMusicEndpoint` |
 | `GOLALINK_YOUTUBE_CLIENT_VERSION` | `youtubeClientVersion` |
+| `GOLALINK_YOUTUBE_PO_TOKEN` | `youtubePoToken` |
+| `GOLALINK_YOUTUBE_VISITOR_DATA` | `youtubeVisitorData` |
 | `GOLALINK_SOUNDCLOUD_API_ENDPOINT` | `soundcloudApiEndpoint` |
 | `GOLALINK_SOUNDCLOUD_WEB_ENDPOINT` | `soundcloudWebEndpoint` |
 | `GOLALINK_SOUNDCLOUD_CLIENT_ID` | `soundcloudClientId` |

@@ -440,6 +440,12 @@ func TestValidate(t *testing.T) {
 		// talks to YouTube directly, so the endpoints stop being required.
 		{"native youtube off allows blank endpoints", func(c *Config) { c.YoutubeNative = false; c.YoutubeEndpoint = ""; c.YoutubeMusicEndpoint = "" }, ""},
 		{"native soundcloud needs both endpoints", func(c *Config) { c.SoundCloudAPIEndpoint = "" }, "soundcloudApiEndpoint"},
+		// The token is minted for one visitor session, so either alone is useless.
+		{"PoToken without visitor data", func(c *Config) { c.YoutubePoToken = "MnQ-token_value==" }, "youtubePoToken and youtubeVisitorData"},
+		{"visitor data without a PoToken", func(c *Config) { c.YoutubeVisitorData = "CgtWaXNpdG9y%3D%3D" }, "youtubePoToken and youtubeVisitorData"},
+		{"PoToken with visitor data", func(c *Config) { c.YoutubePoToken = "MnQ-token_value=="; c.YoutubeVisitorData = "CgtWaXNpdG9y%3D%3D" }, ""},
+		{"PoToken with an argument separator", func(c *Config) { c.YoutubePoToken = "abc;player_skip=js"; c.YoutubeVisitorData = "visitor" }, "youtubePoToken must be a single token"},
+		{"visitor data with a space", func(c *Config) { c.YoutubePoToken = "abc"; c.YoutubeVisitorData = "visitor data" }, "youtubeVisitorData must be a single token"},
 		{"Bilibili supports a comma in the cookie value", func(c *Config) { c.BilibiliSESSDATA = "value,1234" }, ""},
 		{"Bilibili rejects a full cookie header", func(c *Config) { c.BilibiliSESSDATA = "SESSDATA=abc; bili_jct=xyz" }, "bilibiliSessdata"},
 		{"Bilibili rejects a newline in the cookie value", func(c *Config) { c.BilibiliSESSDATA = "abc\r\ndef" }, "bilibiliSessdata"},

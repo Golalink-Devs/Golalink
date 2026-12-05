@@ -127,7 +127,40 @@ func (s *Service) itContext(c itClient, version string) map[string]any {
 	if c.OSVersion != "" {
 		client["osVersion"] = c.OSVersion
 	}
+	if v := s.Config.YoutubeVisitorData; v != "" {
+		client["visitorData"] = v
+	}
 	return map[string]any{"client": client}
+}
+
+// itPoToken returns the configured Proof of Origin token. It is minted for the
+// configured visitor data, so the two always travel together.
+func (s *Service) itPoToken() string {
+	if s.Config.YoutubeVisitorData == "" {
+		return ""
+	}
+	return s.Config.YoutubePoToken
+}
+
+// itWithPoToken attaches the token to a googlevideo stream URL as "pot", which
+// is where the video servers look for it. A URL that already carries one, or
+// that does not parse, is returned unchanged.
+func (s *Service) itWithPoToken(raw string) string {
+	token := s.itPoToken()
+	if token == "" {
+		return raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	q := u.Query()
+	if q.Get("pot") != "" {
+		return raw
+	}
+	q.Set("pot", token)
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 
 func (s *Service) itCall(ctx context.Context, c itClient, version string, endpoint string, body map[string]any) ([]byte, error) {
@@ -152,6 +185,9 @@ func (s *Service) itCallHost(ctx context.Context, base string, c itClient, versi
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", c.UserAgent)
 	req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+	if v := s.Config.YoutubeVisitorData; v != "" {
+		req.Header.Set("X-Goog-Visitor-Id", v)
+	}
 	resp, err := s.HTTP.Do(req)
 	if err != nil {
 		return nil, err
@@ -408,6 +444,9 @@ func (s *Service) itPlayerResolve(ctx context.Context, videoID string) (itPlayer
 			"contentCheckOk": true,
 			"racyCheckOk":    true,
 		}
+		if token := s.itPoToken(); token != "" {
+			body["serviceIntegrityDimensions"] = map[string]any{"poToken": token}
+		}
 		b, err := s.itCall(ctx, c, version, "player", body)
 		if err != nil {
 			last = fmt.Errorf("%s: %w", c.Name, err)
@@ -441,7 +480,7 @@ func (s *Service) itMediaURL(ctx context.Context, videoID string) (string, map[s
 	if err != nil {
 		return "", nil, err
 	}
-	return f.URL, nil, nil
+	return s.itWithPoToken(f.URL), nil, nil
 }
 
 func itPlayerMedia(p itPlayer) ytMedia {

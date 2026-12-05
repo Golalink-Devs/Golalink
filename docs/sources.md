@@ -43,8 +43,16 @@ as a playable URL.
 **Formats.** The usable YouTube format is the muxed progressive one, about
 128 kbps AAC, and the audio track is taken out of it while it plays. The
 audio-only adaptive formats are only handed out alongside a proof-of-origin
-token or through SABR, and neither is implemented, so the native client does not
-depend on them.
+token or through SABR. SABR is not implemented and Golalink does not generate
+tokens, so the native client does not depend on them.
+
+**PO token.** When [`youtubePoToken` and `youtubeVisitorData`](configuration.md#sources)
+are set, every native `player` request carries the token in
+`serviceIntegrityDimensions.poToken` and the visitor data in
+`context.client.visitorData` and `X-Goog-Visitor-Id`, and the resolved stream URL
+carries the token as `pot`. The yt-dlp fallback receives the same pair through
+`--extractor-args` as the `web` and `mweb` `gvs` and `player` tokens, with
+`visitor_data` and `player_skip=webpage,configs`.
 
 **Client versions.** YouTube rejects older InnerTube client versions as they age,
 so the native client tries its configured clients in turn and reports each
