@@ -475,19 +475,29 @@ func (s *Service) Open(ctx context.Context, t *protocol.Track) (io.ReadCloser, e
 	if sourceKind(id) != t.Info.SourceName {
 		return nil, errors.New("track URI does not match its source")
 	}
-	return s.openTrackMedia(ctx, func(resolveCtx context.Context) (string, map[string]string, error) {
-		if s.Config.YoutubeNative && t.Info.SourceName == "youtube" {
-			if videoID := itVideoID(t.Info.Identifier); videoID != "" {
-				if raw, headers, err := s.itMediaURL(resolveCtx, videoID); err == nil {
-					return raw, headers, nil
-				}
-			}
-		}
+	fallback := func(resolveCtx context.Context) (string, map[string]string, error) {
 		return s.ytdlpMediaURL(resolveCtx, id)
-	})
+	}
+	if s.Config.YoutubeNative && t.Info.SourceName == "youtube" {
+		if videoID := itVideoID(t.Info.Identifier); videoID != "" {
+			nextClient := 0
+			return s.openTrackMediaWithFallback(ctx, func(resolveCtx context.Context) (string, map[string]string, error) {
+				raw, headers, next, err := s.itMediaURLFrom(resolveCtx, videoID, nextClient)
+				nextClient = next
+				return raw, headers, err
+			}, fallback)
+		}
+	}
+	return s.openTrackMedia(ctx, fallback)
 }
 
 func (s *Service) openTrackMedia(ctx context.Context, resolve func(context.Context) (string, map[string]string, error)) (io.ReadCloser, error) {
+	return s.openTrackMediaWithFallback(ctx, resolve, nil)
+}
+
+// openTrackMediaWithFallback tries the fallback when native resolution fails or
+// its resolved URL cannot be opened. Both attempts share the same load budget.
+func (s *Service) openTrackMediaWithFallback(ctx context.Context, resolve, fallback func(context.Context) (string, map[string]string, error)) (io.ReadCloser, error) {
 	work, cancel := context.WithTimeout(ctx, s.Config.LoadTimeout())
 	defer cancel()
 	select {
@@ -496,7 +506,19 @@ func (s *Service) openTrackMedia(ctx context.Context, resolve func(context.Conte
 	case <-work.Done():
 		return nil, work.Err()
 	}
-	return s.openMedia(ctx, work, resolve)
+	body, err := s.openMedia(ctx, work, resolve)
+	if err == nil || fallback == nil {
+		return body, err
+	}
+	if work.Err() != nil {
+		return nil, work.Err()
+	}
+	nativeErr := err
+	body, err = s.openMedia(ctx, work, fallback)
+	if err == nil {
+		return body, nil
+	}
+	return nil, fmt.Errorf("native youtube playback failed (%v); yt-dlp fallback failed (%w)", nativeErr, err)
 }
 
 // ytdlpMediaURL asks yt-dlp for a direct stream URL of an already loaded track.

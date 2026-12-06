@@ -36,11 +36,15 @@ jobs:
           set -euo pipefail
           if ! gh release view nightly >/dev/null 2>&1; then
             gh release create nightly \
+              --target "${GITHUB_SHA}" \
               --prerelease \
               --title "Nightly" \
               --notes "Built from the latest commit on the default branch. These are not releases: use a tagged version for anything you depend on."
           fi
           gh release upload nightly dist/* --clobber
+          # Keep the reusable nightly tag aligned with the uploaded build.
+          gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/nightly" \
+            -f sha="${GITHUB_SHA}" -F force=true >/dev/null
           gh release edit nightly --title "Nightly $(date -u +%Y-%m-%d)"
 
   docker:
