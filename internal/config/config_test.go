@@ -258,6 +258,25 @@ func TestEnvironmentOverridesFile(t *testing.T) {
 	}
 }
 
+func TestBilibiliSESSDATAConfig(t *testing.T) {
+	isolateEnv(t)
+	path := writeConfig(t, "config.yaml", "password: secret\nbilibiliSessdata: 'file%2Csession'\n")
+	c, err := Load(path)
+	if err != nil || c.BilibiliSESSDATA != "file%2Csession" {
+		t.Fatalf("failed to load Bilibili session from YAML: %v", err)
+	}
+	t.Setenv("GOLALINK_BILIBILI_SESSDATA", "env%2Csession")
+	c, err = Load(path)
+	if err != nil || c.BilibiliSESSDATA != "env%2Csession" {
+		t.Fatalf("failed to override Bilibili session from environment: %v", err)
+	}
+	t.Setenv("GOLALINK_BILIBILI_SESSDATA", "")
+	c, err = Load(path)
+	if err != nil || c.BilibiliSESSDATA != "" {
+		t.Fatalf("failed to clear Bilibili session from environment: %v", err)
+	}
+}
+
 func TestStringEnvironmentOverrides(t *testing.T) {
 	read := map[string]func(Config) string{
 		"GOLALINK_ADDRESS":                 func(c Config) string { return c.Address },
@@ -418,6 +437,15 @@ func TestValidate(t *testing.T) {
 		// talks to YouTube directly, so the endpoints stop being required.
 		{"native youtube off allows blank endpoints", func(c *Config) { c.YoutubeNative = false; c.YoutubeEndpoint = ""; c.YoutubeMusicEndpoint = "" }, ""},
 		{"native soundcloud needs both endpoints", func(c *Config) { c.SoundCloudAPIEndpoint = "" }, "soundcloudApiEndpoint"},
+		// The token is minted for one visitor session, so either alone is useless.
+		{"PoToken without visitor data", func(c *Config) { c.YoutubePoToken = "MnQ-token_value==" }, "youtubePoToken and youtubeVisitorData"},
+		{"visitor data without a PoToken", func(c *Config) { c.YoutubeVisitorData = "CgtWaXNpdG9y%3D%3D" }, "youtubePoToken and youtubeVisitorData"},
+		{"PoToken with visitor data", func(c *Config) { c.YoutubePoToken = "MnQ-token_value=="; c.YoutubeVisitorData = "CgtWaXNpdG9y%3D%3D" }, ""},
+		{"PoToken with an argument separator", func(c *Config) { c.YoutubePoToken = "abc;player_skip=js"; c.YoutubeVisitorData = "visitor" }, "youtubePoToken must be a single token"},
+		{"visitor data with a space", func(c *Config) { c.YoutubePoToken = "abc"; c.YoutubeVisitorData = "visitor data" }, "youtubeVisitorData must be a single token"},
+		{"Bilibili supports a comma in the cookie value", func(c *Config) { c.BilibiliSESSDATA = "value,1234" }, ""},
+		{"Bilibili rejects a full cookie header", func(c *Config) { c.BilibiliSESSDATA = "SESSDATA=abc; bili_jct=xyz" }, "bilibiliSessdata"},
+		{"Bilibili rejects a newline in the cookie value", func(c *Config) { c.BilibiliSESSDATA = "abc\r\ndef" }, "bilibiliSessdata"},
 		{"zero maxPlayers", func(c *Config) { c.MaxPlayers = 0 }, "maxPlayers must be between"},
 		{"playlist cap above the range", func(c *Config) { c.MaxPlaylistTracks = 100001 }, "maxPlaylistTracks must be between"},
 		{"zero event buffer", func(c *Config) { c.EventBuffer = 0 }, "eventBuffer must be between"},

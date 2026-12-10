@@ -37,6 +37,7 @@ type Service struct {
 	Spotify    *Spotify
 	Deezer     *Deezer
 	SoundCloud *SoundCloud
+	bilibili   *bilibiliSource
 	// Logger reports which resolution path served a load. It may be left nil,
 	// in which case the default logger is used.
 	Logger     *slog.Logger
@@ -55,7 +56,19 @@ type Service struct {
 func New(c config.Config) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
 	h := netguard.NewClient(c.AllowPrivateNetworks)
-	return &Service{Config: c, HTTP: h, Spotify: &Spotify{client: h, clientID: c.SpotifyClientID, secret: c.SpotifyClientSecret, refreshToken: c.SpotifyRefreshToken, market: c.SpotifyMarket, baseURL: "https://api.spotify.com/v1", tokenURL: "https://accounts.spotify.com/api/token"}, Deezer: &Deezer{client: h, baseURL: "https://api.deezer.com"}, SoundCloud: &SoundCloud{client: h, apiBaseURL: c.SoundCloudAPIEndpoint, webBaseURL: c.SoundCloudWebEndpoint, override: c.SoundCloudClientID, ttl: c.SoundCloudClientIDTTL()}, ctx: ctx, cancel: cancel, loads: make(chan struct{}, c.MaxConcurrentLoads), cache: map[string]*list.Element{}, lru: list.New()}
+	return &Service{
+		Config:     c,
+		HTTP:       h,
+		Spotify:    &Spotify{client: h, clientID: c.SpotifyClientID, secret: c.SpotifyClientSecret, refreshToken: c.SpotifyRefreshToken, market: c.SpotifyMarket, baseURL: "https://api.spotify.com/v1", tokenURL: "https://accounts.spotify.com/api/token"},
+		Deezer:     &Deezer{client: h, baseURL: "https://api.deezer.com"},
+		SoundCloud: &SoundCloud{client: h, apiBaseURL: c.SoundCloudAPIEndpoint, webBaseURL: c.SoundCloudWebEndpoint, override: c.SoundCloudClientID, ttl: c.SoundCloudClientIDTTL()},
+		bilibili:   &bilibiliSource{client: h, sessdata: c.BilibiliSESSDATA},
+		ctx:        ctx,
+		cancel:     cancel,
+		loads:      make(chan struct{}, c.MaxConcurrentLoads),
+		cache:      map[string]*list.Element{},
+		lru:        list.New(),
+	}
 }
 func (s *Service) Close() { s.cancel(); s.HTTP.CloseIdleConnections() }
 
@@ -201,11 +214,17 @@ func sourceKind(id string) string {
 	if strings.HasPrefix(id, "scsearch:") {
 		return "soundcloud"
 	}
+	if bilibiliBVID.MatchString(id) {
+		return "bilibili"
+	}
 	u, err := url.Parse(id)
 	if err != nil {
 		return ""
 	}
 	host := strings.ToLower(u.Hostname())
+	if (u.Scheme == "http" || u.Scheme == "https") && (host == "b23.tv" || bilibiliVideoHost(host) && strings.HasPrefix(u.Path, "/video/")) {
+		return "bilibili"
+	}
 	for domain, name := range map[string]string{"youtube.com": "youtube", "youtu.be": "youtube", "soundcloud.com": "soundcloud", "open.spotify.com": "spotify", "deezer.com": "deezer"} {
 		if host == domain || strings.HasSuffix(host, "."+domain) {
 			return name
@@ -226,6 +245,8 @@ func (s *Service) load(ctx context.Context, id string) (protocol.LoadResult, err
 		return s.loadYouTube(ctx, id)
 	case "soundcloud":
 		return s.loadSoundCloud(ctx, id)
+	case "bilibili":
+		return s.bilibili.load(ctx, id)
 	case "http":
 		return s.loadHTTP(ctx, id)
 	default:
@@ -441,6 +462,9 @@ func (s *Service) Open(ctx context.Context, t *protocol.Track) (io.ReadCloser, e
 	if t.Info.SourceName == "soundcloud" && s.Config.SoundCloudNative {
 		return s.openSoundCloud(ctx, t)
 	}
+	if t.Info.SourceName == "bilibili" {
+		return s.openBilibili(ctx, t.Info.Identifier)
+	}
 	if t.Info.SourceName != "youtube" && t.Info.SourceName != "soundcloud" {
 		return nil, errors.New("unsupported track source")
 	}
@@ -451,6 +475,29 @@ func (s *Service) Open(ctx context.Context, t *protocol.Track) (io.ReadCloser, e
 	if sourceKind(id) != t.Info.SourceName {
 		return nil, errors.New("track URI does not match its source")
 	}
+	fallback := func(resolveCtx context.Context) (string, map[string]string, error) {
+		return s.ytdlpMediaURL(resolveCtx, id)
+	}
+	if s.Config.YoutubeNative && t.Info.SourceName == "youtube" {
+		if videoID := itVideoID(t.Info.Identifier); videoID != "" {
+			nextClient := 0
+			return s.openTrackMediaWithFallback(ctx, func(resolveCtx context.Context) (string, map[string]string, error) {
+				raw, headers, next, err := s.itMediaURLFrom(resolveCtx, videoID, nextClient)
+				nextClient = next
+				return raw, headers, err
+			}, fallback)
+		}
+	}
+	return s.openTrackMedia(ctx, fallback)
+}
+
+func (s *Service) openTrackMedia(ctx context.Context, resolve func(context.Context) (string, map[string]string, error)) (io.ReadCloser, error) {
+	return s.openTrackMediaWithFallback(ctx, resolve, nil)
+}
+
+// openTrackMediaWithFallback tries the fallback when native resolution fails or
+// its resolved URL cannot be opened. Both attempts share the same load budget.
+func (s *Service) openTrackMediaWithFallback(ctx context.Context, resolve, fallback func(context.Context) (string, map[string]string, error)) (io.ReadCloser, error) {
 	work, cancel := context.WithTimeout(ctx, s.Config.LoadTimeout())
 	defer cancel()
 	select {
@@ -459,16 +506,19 @@ func (s *Service) Open(ctx context.Context, t *protocol.Track) (io.ReadCloser, e
 	case <-work.Done():
 		return nil, work.Err()
 	}
-	return s.openMedia(ctx, work, func(resolveCtx context.Context) (string, map[string]string, error) {
-		if s.Config.YoutubeNative && t.Info.SourceName == "youtube" {
-			if videoID := itVideoID(t.Info.Identifier); videoID != "" {
-				if raw, headers, err := s.itMediaURL(resolveCtx, videoID); err == nil {
-					return raw, headers, nil
-				}
-			}
-		}
-		return s.ytdlpMediaURL(resolveCtx, id)
-	})
+	body, err := s.openMedia(ctx, work, resolve)
+	if err == nil || fallback == nil {
+		return body, err
+	}
+	if work.Err() != nil {
+		return nil, work.Err()
+	}
+	nativeErr := err
+	body, err = s.openMedia(ctx, work, fallback)
+	if err == nil {
+		return body, nil
+	}
+	return nil, fmt.Errorf("native youtube playback failed (%v); yt-dlp fallback failed (%w)", nativeErr, err)
 }
 
 // ytdlpMediaURL asks yt-dlp for a direct stream URL of an already loaded track.

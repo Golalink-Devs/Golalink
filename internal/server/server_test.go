@@ -182,7 +182,7 @@ func TestInfoReportsWhatTheNodeCanPlay(t *testing.T) {
 		{
 			name:   "native clients only",
 			mutate: func(c *config.Config) { c.YTDLPEnabled = false },
-			want:   []string{"http", "youtube", "soundcloud", "deezer"},
+			want:   []string{"http", "youtube", "soundcloud", "deezer", "bilibili"},
 		},
 		{
 			name: "yt-dlp stands in for the natives it replaces",
@@ -190,7 +190,7 @@ func TestInfoReportsWhatTheNodeCanPlay(t *testing.T) {
 				c.YoutubeNative = false
 				c.YTDLPEnabled = true
 			},
-			want: []string{"http", "soundcloud", "youtube", "yt-dlp", "deezer"},
+			want: []string{"http", "soundcloud", "youtube", "yt-dlp", "deezer", "bilibili"},
 		},
 		{
 			name: "a spotify client adds its manager",
@@ -198,7 +198,7 @@ func TestInfoReportsWhatTheNodeCanPlay(t *testing.T) {
 				c.SpotifyClientID = "id"
 				c.SpotifyClientSecret = "secret"
 			},
-			want: []string{"http", "youtube", "soundcloud", "spotify", "deezer"},
+			want: []string{"http", "youtube", "soundcloud", "spotify", "deezer", "bilibili"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

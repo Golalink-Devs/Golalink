@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 )
 
 // fragmentedMP4 reads a file that keeps its samples in a run of moof and mdat
@@ -11,10 +12,9 @@ import (
 // still describes the track, so it is read the same way; only where the samples
 // are, and how long each one is, comes from somewhere else.
 //
-// The whole file is walked once to collect the samples, which a progressive file
-// does not need. That is the price of a format built for streaming: nothing says
-// where the samples are until the fragment that holds them has been read.
-func fragmentedMP4(rs io.ReadSeeker, moov []byte) (*mp4Audio, error) {
+// Only the first fragment is read here. Later fragments are parsed as their
+// samples are needed, so playback can start from a forward-only stream.
+func fragmentedMP4(r io.Reader, consumed int64, moov []byte) (*mp4Audio, error) {
 	trak := audioTrack(moov)
 	if trak == nil {
 		return nil, errNoAudioTrack
@@ -29,62 +29,99 @@ func fragmentedMP4(rs io.ReadSeeker, moov []byte) (*mp4Audio, error) {
 		return nil, errNoAudioTrack
 	}
 
-	if _, err := rs.Seek(0, io.SeekStart); err != nil {
+	m := &mp4Audio{
+		r:             r,
+		consumed:      consumed,
+		desc:          desc,
+		priming:       editPriming(trak, mdia, desc),
+		fragmentTrack: id,
+	}
+	if err := m.readFragment(); err != nil {
+		if errors.Is(err, io.EOF) {
+			err = errNoSamples
+		}
 		return nil, err
 	}
-	var sizes []uint32
-	var offsets []int64
-	var at int64
+	if err := m.positionFragmentSample(m.offsets[0], int64(m.sizes[0])); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+func (m *mp4Audio) readFragment() error {
+	if err := m.skipTo(m.mediaEnd); err != nil {
+		return err
+	}
 	for {
-		typ, size, header, err := readBox(rs)
+		start := m.consumed
+		typ, end, err := m.readFragmentBox()
 		if err != nil {
-			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-				break
-			}
-			return nil, err
+			return err
 		}
-		start := at
-		at += size
-		body := size - header
-		if typ == "moof" {
-			if body > maxHeader {
-				return nil, errHeaderTooBig
-			}
-			buf := make([]byte, body)
-			if _, err := io.ReadFull(rs, buf); err != nil {
-				return nil, err
-			}
-			s, o, err := fragmentSamples(buf, start, id)
-			if err != nil {
-				return nil, err
-			}
-			sizes = append(sizes, s...)
-			offsets = append(offsets, o...)
-			if len(sizes) > maxSamples {
-				return nil, errNoSamples
+		if typ != "moof" {
+			if err := m.skipTo(end); err != nil {
+				return err
 			}
 			continue
 		}
-		if _, err := rs.Seek(body, io.SeekCurrent); err != nil {
-			return nil, err
+		if end-m.consumed > maxHeader {
+			return errHeaderTooBig
+		}
+		moof := make([]byte, end-m.consumed)
+		if _, err := io.ReadFull(m.r, moof); err != nil {
+			return err
+		}
+		m.consumed = end
+		sizes, offsets, err := fragmentSamples(moof, start, m.fragmentTrack)
+		if err != nil {
+			return err
+		}
+		if len(sizes) > 0 {
+			m.sizes, m.offsets, m.next = sizes, offsets, 0
+			return nil
 		}
 	}
-	if len(sizes) == 0 {
-		return nil, errNoSamples
+}
+
+// positionFragmentSample finds the mdat that contains a sample. Remaining
+// bytes in the box may contain other tracks or padding after the last sample.
+func (m *mp4Audio) positionFragmentSample(target, size int64) error {
+	for target >= m.mediaEnd {
+		if err := m.skipTo(m.mediaEnd); err != nil {
+			return err
+		}
+		typ, end, err := m.readFragmentBox()
+		if err != nil {
+			return err
+		}
+		if typ == "mdat" {
+			m.mediaEnd = end
+			continue
+		}
+		if typ == "moof" || end > target {
+			return errNoSamples
+		}
+		if err := m.skipTo(end); err != nil {
+			return err
+		}
 	}
-	// The reader consumes the file in order, so it starts on the first sample
-	// rather than at the beginning.
-	if _, err := rs.Seek(offsets[0], io.SeekStart); err != nil {
-		return nil, err
+	if target < m.consumed || size > m.mediaEnd-target {
+		return errNoSamples
 	}
-	return &mp4Audio{
-		r:        rs,
-		consumed: offsets[0],
-		sizes:    sizes,
-		offsets:  offsets,
-		desc:     desc,
-		priming:  editPriming(trak, mdia, desc),
-	}, nil
+	return nil
+}
+
+func (m *mp4Audio) readFragmentBox() (string, int64, error) {
+	typ, size, header, err := readBox(m.r)
+	if err != nil {
+		return "", 0, err
+	}
+	if size > math.MaxInt64-m.consumed {
+		return "", 0, errHeaderTooBig
+	}
+	end := m.consumed + size
+	m.consumed += header
+	return typ, end, nil
 }
 
 // fragmentSamples reads the sizes and file offsets of the samples in one moof.
@@ -134,6 +171,9 @@ func fragmentSamples(moof []byte, at int64, id uint32) ([]uint32, []int64, error
 			s, o, err := runSamples(trun, base, defaultSize)
 			if err != nil {
 				return nil, nil, err
+			}
+			if len(s) > maxSamples-len(sizes) {
+				return nil, nil, errNoSamples
 			}
 			sizes = append(sizes, s...)
 			offsets = append(offsets, o...)

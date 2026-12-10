@@ -24,6 +24,8 @@ youtubeNative: true                        # native InnerTube client
 youtubeEndpoint: https://youtubei.googleapis.com
 youtubeMusicEndpoint: https://music.youtube.com
 youtubeClientVersion: ""
+youtubePoToken: ""                         # Proof of Origin token; needs youtubeVisitorData
+youtubeVisitorData: ""                     # visitor data the PoToken was generated for
 
 # --- SoundCloud ---
 soundcloudNative: true                     # native public API client
@@ -31,6 +33,9 @@ soundcloudApiEndpoint: https://api-v2.soundcloud.com
 soundcloudWebEndpoint: https://soundcloud.com
 soundcloudClientId: ""                     # empty scrapes and caches one
 soundcloudClientIdTtlSeconds: 21600
+
+# --- Bilibili ---
+bilibiliSessdata: ""                       # optional SESSDATA cookie value
 
 # --- Spotify ---
 spotifyClientId: ""                        # Spotify application client id

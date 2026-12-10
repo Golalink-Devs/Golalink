@@ -127,7 +127,40 @@ func (s *Service) itContext(c itClient, version string) map[string]any {
 	if c.OSVersion != "" {
 		client["osVersion"] = c.OSVersion
 	}
+	if v := s.Config.YoutubeVisitorData; v != "" {
+		client["visitorData"] = v
+	}
 	return map[string]any{"client": client}
+}
+
+// itPoToken returns the configured Proof of Origin token. It is minted for the
+// configured visitor data, so the two always travel together.
+func (s *Service) itPoToken() string {
+	if s.Config.YoutubeVisitorData == "" {
+		return ""
+	}
+	return s.Config.YoutubePoToken
+}
+
+// itWithPoToken attaches the token to a googlevideo stream URL as "pot", which
+// is where the video servers look for it. A URL that already carries one, or
+// that does not parse, is returned unchanged.
+func (s *Service) itWithPoToken(raw string) string {
+	token := s.itPoToken()
+	if token == "" {
+		return raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	q := u.Query()
+	if q.Get("pot") != "" {
+		return raw
+	}
+	q.Set("pot", token)
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 
 func (s *Service) itCall(ctx context.Context, c itClient, version string, endpoint string, body map[string]any) ([]byte, error) {
@@ -152,6 +185,9 @@ func (s *Service) itCallHost(ctx context.Context, base string, c itClient, versi
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", c.UserAgent)
 	req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+	if v := s.Config.YoutubeVisitorData; v != "" {
+		req.Header.Set("X-Goog-Visitor-Id", v)
+	}
 	resp, err := s.HTTP.Do(req)
 	if err != nil {
 		return nil, err
@@ -399,8 +435,18 @@ func itHasAudioCodec(mime string) bool {
 
 // itPlayerResolve asks each client in turn until one returns playable formats.
 func (s *Service) itPlayerResolve(ctx context.Context, videoID string) (itPlayer, itFormat, error) {
-	var last error
-	for _, c := range s.itClients() {
+	p, f, _, err := s.itPlayerResolveFrom(ctx, videoID, 0)
+	return p, f, err
+}
+
+// itPlayerResolveFrom rotates the client order when a previously resolved
+// media URL is rejected, so a retry can obtain a URL from another client.
+func (s *Service) itPlayerResolveFrom(ctx context.Context, videoID string, first int) (itPlayer, itFormat, int, error) {
+	var failures []error
+	clients := s.itClients()
+	for n := range clients {
+		index := (first + n) % len(clients)
+		c := clients[index]
 		version := c.Version
 		body := map[string]any{
 			"context":        s.itContext(c, version),
@@ -408,40 +454,51 @@ func (s *Service) itPlayerResolve(ctx context.Context, videoID string) (itPlayer
 			"contentCheckOk": true,
 			"racyCheckOk":    true,
 		}
+		if token := s.itPoToken(); token != "" {
+			body["serviceIntegrityDimensions"] = map[string]any{"poToken": token}
+		}
 		b, err := s.itCall(ctx, c, version, "player", body)
 		if err != nil {
-			last = fmt.Errorf("%s: %w", c.Name, err)
+			if ctx.Err() != nil {
+				return itPlayer{}, itFormat{}, 0, ctx.Err()
+			}
+			failures = append(failures, fmt.Errorf("%s: %w", c.Name, err))
 			continue
 		}
 		var p itPlayer
 		if err = json.Unmarshal(b, &p); err != nil {
-			last = fmt.Errorf("%s: %w", c.Name, err)
+			failures = append(failures, fmt.Errorf("%s: %w", c.Name, err))
 			continue
 		}
 		if p.PlayabilityStatus.Status != "OK" {
-			last = fmt.Errorf("%s: youtube reported %s %s", c.Name, p.PlayabilityStatus.Status, strings.TrimSpace(p.PlayabilityStatus.Reason))
+			failures = append(failures, fmt.Errorf("%s: youtube reported %s %s", c.Name, p.PlayabilityStatus.Status, strings.TrimSpace(p.PlayabilityStatus.Reason)))
 			continue
 		}
 		f, ok := pickFormat(p)
 		if !ok {
-			last = fmt.Errorf("%s: no playable audio format for %s", c.Name, videoID)
+			failures = append(failures, fmt.Errorf("%s: no playable audio format for %s", c.Name, videoID))
 			continue
 		}
-		return p, f, nil
+		return p, f, (index + 1) % len(clients), nil
 	}
-	if last == nil {
-		last = errors.New("no InnerTube client configured")
+	if len(failures) == 0 {
+		return itPlayer{}, itFormat{}, 0, errors.New("no InnerTube client configured")
 	}
-	return itPlayer{}, itFormat{}, last
+	return itPlayer{}, itFormat{}, 0, fmt.Errorf("all YouTube clients failed: %w", errors.Join(failures...))
 }
 
 // itMediaURL resolves a direct stream URL for a video id.
 func (s *Service) itMediaURL(ctx context.Context, videoID string) (string, map[string]string, error) {
-	_, f, err := s.itPlayerResolve(ctx, videoID)
+	raw, headers, _, err := s.itMediaURLFrom(ctx, videoID, 0)
+	return raw, headers, err
+}
+
+func (s *Service) itMediaURLFrom(ctx context.Context, videoID string, first int) (string, map[string]string, int, error) {
+	_, f, next, err := s.itPlayerResolveFrom(ctx, videoID, first)
 	if err != nil {
-		return "", nil, err
+		return "", nil, next, err
 	}
-	return f.URL, nil, nil
+	return s.itWithPoToken(f.URL), nil, next, nil
 }
 
 func itPlayerMedia(p itPlayer) ytMedia {

@@ -251,11 +251,14 @@ to a plain ASCII rendering.
 | `youtubeEndpoint` | `https://youtubei.googleapis.com` | InnerTube host |
 | `youtubeMusicEndpoint` | `https://music.youtube.com` | Host used by `ytmsearch:` |
 | `youtubeClientVersion` | empty | Override the InnerTube client version |
+| `youtubePoToken` | empty | YouTube Proof of Origin (PO) token. Requires `youtubeVisitorData` |
+| `youtubeVisitorData` | empty | Visitor data the PO token was generated for |
 | `soundcloudNative` | `true` | Use the built-in SoundCloud client |
 | `soundcloudApiEndpoint` | `https://api-v2.soundcloud.com` | SoundCloud API host |
 | `soundcloudWebEndpoint` | `https://soundcloud.com` | Site read to discover a client id |
 | `soundcloudClientId` | empty | Pin a client id instead of discovering one |
 | `soundcloudClientIdTtlSeconds` | `21600` | How long a discovered client id is reused |
+| `bilibiliSessdata` | empty | Bilibili `SESSDATA` session cookie value. Empty uses anonymous playback |
 | `spotifyClientId` | empty | Spotify application client id |
 | `spotifyClientSecret` | empty | Spotify application client secret |
 | `spotifyRefreshToken` | empty | User authorisation refresh token |
@@ -268,6 +271,19 @@ Spotify client id and secret must be set together. A refresh token additionally
 requires the client id and secret, and any Spotify credential requires a market.
 Turning `youtubeNative` or `soundcloudNative` off also requires the corresponding
 endpoints to be set.
+
+`youtubePoToken` and `youtubeVisitorData` are set together or not at all, because
+a PO token is bound to the visitor session it was generated for. Golalink does
+not generate tokens; produce a pair with an external PO token generator or copy
+them from a logged-out browser session. Tokens expire, so replace
+the pair and restart the node when YouTube starts refusing playback again.
+
+For Bilibili login, sign in on `www.bilibili.com` and copy the value of the
+`SESSDATA` cookie from your browser's developer tools. Put the value in
+`bilibiliSessdata` or `GOLALINK_BILIBILI_SESSDATA`. The environment variable
+overrides the config file and the supplied Compose service passes it through
+when set. All Lavalink clients on the node share this Bilibili account session.
+Keep the value private and restart the node after replacing an expired session.
 
 See [Sources](sources.md) for what each one does and where it stops.
 
@@ -417,9 +433,12 @@ string to force the empty value.
 | `GOLALINK_YOUTUBE_ENDPOINT` | `youtubeEndpoint` |
 | `GOLALINK_YOUTUBE_MUSIC_ENDPOINT` | `youtubeMusicEndpoint` |
 | `GOLALINK_YOUTUBE_CLIENT_VERSION` | `youtubeClientVersion` |
+| `GOLALINK_YOUTUBE_PO_TOKEN` | `youtubePoToken` |
+| `GOLALINK_YOUTUBE_VISITOR_DATA` | `youtubeVisitorData` |
 | `GOLALINK_SOUNDCLOUD_API_ENDPOINT` | `soundcloudApiEndpoint` |
 | `GOLALINK_SOUNDCLOUD_WEB_ENDPOINT` | `soundcloudWebEndpoint` |
 | `GOLALINK_SOUNDCLOUD_CLIENT_ID` | `soundcloudClientId` |
+| `GOLALINK_BILIBILI_SESSDATA` | `bilibiliSessdata` |
 | `GOLALINK_DEEZER_API_ENDPOINT` | `deezerApiEndpoint` |
 | `SPOTIFY_CLIENT_ID` | `spotifyClientId` |
 | `SPOTIFY_CLIENT_SECRET` | `spotifyClientSecret` |

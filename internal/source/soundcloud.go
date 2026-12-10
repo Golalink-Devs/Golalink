@@ -618,19 +618,11 @@ func (s *Service) loadSoundCloud(ctx context.Context, id string) (protocol.LoadR
 // resolved one rather than failing the playback. A track whose only transcoding
 // is hls cannot be played natively, so yt-dlp is offered that case.
 func (s *Service) openSoundCloud(ctx context.Context, t *protocol.Track) (io.ReadCloser, error) {
-	work, cancel := context.WithTimeout(ctx, s.Config.LoadTimeout())
-	defer cancel()
-	select {
-	case s.loads <- struct{}{}:
-		defer func() { <-s.loads }()
-	case <-work.Done():
-		return nil, work.Err()
-	}
 	fallbackID := t.Info.Identifier
 	if t.Info.URI != nil {
 		fallbackID = *t.Info.URI
 	}
-	return s.openMedia(ctx, work, func(resolveCtx context.Context) (string, map[string]string, error) {
+	return s.openTrackMedia(ctx, func(resolveCtx context.Context) (string, map[string]string, error) {
 		started := time.Now()
 		raw, err := s.SoundCloud.StreamURL(resolveCtx, t.Info.Identifier)
 		if err == nil {

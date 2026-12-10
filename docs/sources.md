@@ -1,7 +1,7 @@
 # Sources
 
 Golalink resolves a `loadtracks` identifier through the first source that claims
-it. YouTube and SoundCloud have native clients, so neither needs yt-dlp. Spotify
+it. YouTube, SoundCloud and Bilibili have native clients. Spotify
 and Deezer supply metadata only: the track is then matched to a YouTube source
 and played from there.
 
@@ -16,6 +16,7 @@ and played from there.
 | `sprec:<id>`, `spprev:<id>` | Spotify generated playlists |
 | `https://www.youtube.com/watch?v=<id>` | YouTube |
 | `https://soundcloud.com/...` | SoundCloud |
+| Bilibili `/video/` links, bare BV IDs, and `https://b23.tv/<code>` | Bilibili video |
 | `https://open.spotify.com/...` | Spotify |
 | `https://www.deezer.com/...` | Deezer |
 | any other `http(s)://` | Direct HTTP stream |
@@ -42,8 +43,16 @@ as a playable URL.
 **Formats.** The usable YouTube format is the muxed progressive one, about
 128 kbps AAC, and the audio track is taken out of it while it plays. The
 audio-only adaptive formats are only handed out alongside a proof-of-origin
-token or through SABR, and neither is implemented, so the native client does not
-depend on them.
+token or through SABR. SABR is not implemented and Golalink does not generate
+tokens, so the native client does not depend on them.
+
+**PO token.** When [`youtubePoToken` and `youtubeVisitorData`](configuration.md#sources)
+are set, every native `player` request carries the token in
+`serviceIntegrityDimensions.poToken` and the visitor data in
+`context.client.visitorData` and `X-Goog-Visitor-Id`, and the resolved stream URL
+carries the token as `pot`. The yt-dlp fallback receives the same pair through
+`--extractor-args` as the `web` and `mweb` `gvs` and `player` tokens, with
+`visitor_data` and `player_skip=webpage,configs`.
 
 **Client versions.** YouTube rejects older InnerTube client versions as they age,
 so the native client tries its configured clients in turn and reports each
@@ -89,6 +98,26 @@ again; a `401` or `403` also drops the cached id. A full bundle download costs t
 of seconds, which is why the head-only read is used. The front page occasionally
 serves a stub without any bundle, in which case `/discover` is tried before giving
 up. Setting `soundcloudClientId` skips scraping entirely.
+
+## Bilibili
+
+Public user-uploaded videos can be loaded by BV ID, a `/video/BV…` or
+`/video/av…` URL, or a `b23.tv` short link to one of those URLs. Use `?p=2` on a
+video URL to select the second part. The default is the first part.
+
+Golalink reads the video metadata and part CID through the WBI view endpoint
+when loading the track. At playback it signs a WBI play URL request and selects
+the highest-bandwidth stream in `dash.audio` with a usable HTTPS URL. The CDN
+request includes the video referer and uses byte ranges. Public videos can play
+anonymously. Set [`bilibiliSessdata`](configuration.md#sources) to use an account
+session for video access. The session cookie is sent only to the HTTPS Bilibili
+API. Native playback works with yt-dlp disabled.
+
+The implementation follows Bilibili API Collect documentation by SocialSisterYi
+and contributors, as available in the watermelon1024 fork.
+[Video metadata](https://github.com/watermelon1024/bilibili-API-collect/blob/master/docs/video/info.md) ·
+[WBI signatures](https://github.com/watermelon1024/bilibili-API-collect/blob/master/docs/misc/sign/wbi.md) ·
+[DASH stream URLs](https://github.com/watermelon1024/bilibili-API-collect/blob/master/docs/video/videostream_url.md)
 
 ## Spotify
 
@@ -155,8 +184,7 @@ Bandcamp. It runs with `--ignore-config`, no download, and a socket timeout, and
 is pointed at Node.js as a JavaScript runtime when Node.js is on `PATH`.
 
 Set `ytDlpEnabled: false` and Golalink will not start another process for
-resolution at all. YouTube and SoundCloud keep working through their native
-clients.
+resolution. YouTube, SoundCloud and Bilibili use their native clients.
 
 ## Playback robustness
 
