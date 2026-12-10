@@ -68,9 +68,8 @@ statsSeconds: 60
 eventBuffer: 256
 opusBitrate: 128000                        # Opus bitrate in bit/s
 
-# --- Ratelimits ---
-ratelimits:
-  enable: true                             # enable per-route request throttling
+# -- Middleware --
+middleware:
 
 # --- Webhook ---
 webhook:

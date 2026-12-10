@@ -8,8 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gorilla/websocket"
 	"golalink/internal/config"
+
+	"github.com/gorilla/websocket"
 )
 
 func websocketHeaders() http.Header {
@@ -65,7 +66,7 @@ func TestFailedWebSocketResumeKeepsOriginalDeadline(t *testing.T) {
 }
 
 func TestConcurrentWebSocketSessions(t *testing.T) {
-	srv := newTestServer(t, func(c *config.Config) { c.RateLimits.Enable = false })
+	srv := newTestServer(t, func(c *config.Config) {})
 	httpSrv := httptest.NewServer(srv.Handler())
 	defer httpSrv.Close()
 	addr := "ws" + strings.TrimPrefix(httpSrv.URL, "http") + "/v4/websocket"

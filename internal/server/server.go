@@ -23,7 +23,6 @@ import (
 	"golalink/internal/audio"
 	"golalink/internal/config"
 	"golalink/internal/lyrics"
-	"golalink/internal/middleware"
 	"golalink/internal/player"
 	"golalink/internal/protocol"
 	"golalink/internal/system"
@@ -31,7 +30,6 @@ import (
 	"golalink/internal/webhook"
 
 	"github.com/gorilla/websocket"
-	"golang.org/x/time/rate"
 )
 
 // Version is the node's own version. It is a variable rather than a constant so
@@ -188,36 +186,17 @@ func clientHost(addr string) string {
 }
 
 func (s *Server) routes() {
-	// deny answers a throttled request in the same JSON shape as every other
-	// error, so a client parses one format.
-	deny := func(w http.ResponseWriter, r *http.Request) {
-		s.fail(w, r, http.StatusTooManyRequests, "too many requests")
+	register := func(pattern string, handler http.HandlerFunc) {
+		s.mux.Handle(pattern, s.authorize(handler))
 	}
-	// protected checks the password before applying the route's rate limiter.
-	// public applies only the limiter, since it has no password check.
-	protected := func(handler http.HandlerFunc, r rate.Limit, burst int) http.Handler {
-		if s.config.RateLimits.Enable {
-			return s.authorize(middleware.RateLimitMiddleware(r, burst, deny)(handler))
-		}
-		return s.authorize(handler)
-	}
-	public := func(handler http.HandlerFunc, r rate.Limit, burst int) http.Handler {
-		if s.config.RateLimits.Enable {
-			return middleware.RateLimitMiddleware(r, burst, deny)(handler)
-		}
-		return handler
-	}
-	register := func(pattern string, handler http.HandlerFunc, r rate.Limit, burst int) {
-		s.mux.Handle(pattern, protected(handler, r, burst))
-	}
-	registerPublic := func(pattern string, handler http.HandlerFunc, r rate.Limit, burst int) {
-		s.mux.Handle(pattern, public(handler, r, burst))
+	registerPublic := func(pattern string, handler http.HandlerFunc) {
+		s.mux.Handle(pattern, handler)
 	}
 
 	registerPublic("GET /version", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprint(w, APIVersion)
-	}, 2, 5)
+	})
 
 	registerPublic("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		s.json(w, http.StatusOK, protocol.Object{
@@ -225,60 +204,60 @@ func (s *Server) routes() {
 			"name":    "Golalink",
 			"version": Version,
 		})
-	}, 5, 10)
+	})
 
-	register("GET /v4/info", s.info, 2, 5)
+	register("GET /v4/info", s.info)
 
 	register("GET /v4/stats", func(w http.ResponseWriter, r *http.Request) {
 		s.json(w, http.StatusOK, s.stats())
-	}, 1, 3)
+	})
 
-	register("GET /v4/metrics", s.metrics, 1, 2)
-	register("GET /metrics", s.metrics, 1, 2)
+	register("GET /v4/metrics", s.metrics)
+	register("GET /metrics", s.metrics)
 
-	register("GET /v4/websocket", s.websocket, 1, 3)
+	register("GET /v4/websocket", s.websocket)
 
-	register("GET /v4/loadtracks", s.loadTracks, 2, 4)
-	register("GET /v4/decodetrack", s.decodeTrack, 5, 10)
-	register("POST /v4/decodetracks", s.decodeTracks, 1, 2)
+	register("GET /v4/loadtracks", s.loadTracks)
+	register("GET /v4/decodetrack", s.decodeTrack)
+	register("POST /v4/decodetracks", s.decodeTracks)
 
-	register("GET /v4/lyrics", s.lyricsForEncodedTrack, 2, 4)
+	register("GET /v4/lyrics", s.lyricsForEncodedTrack)
 
 	register(
 		"GET /v4/sessions/{sessionId}/players/{guildId}/track/lyrics",
-		s.lyricsForPlayer, 2, 4,
+		s.lyricsForPlayer,
 	)
 
-	register("PATCH /v4/sessions/{sessionId}", s.updateSession, 5, 10)
+	register("PATCH /v4/sessions/{sessionId}", s.updateSession)
 
 	register(
 		"GET /v4/sessions/{sessionId}/players",
-		s.getPlayers, 10, 15,
+		s.getPlayers,
 	)
 	register(
 		"GET /v4/sessions/{sessionId}/players/{guildId}",
-		s.getPlayer, 10, 15,
+		s.getPlayer,
 	)
 	register(
 		"PATCH /v4/sessions/{sessionId}/players/{guildId}",
-		s.updatePlayer, 5, 10,
+		s.updatePlayer,
 	)
 	register(
 		"DELETE /v4/sessions/{sessionId}/players/{guildId}",
-		s.deletePlayer, 3, 5,
+		s.deletePlayer,
 	)
 
 	register("GET /v4/routeplanner/status", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
-	}, 1, 3)
+	})
 
 	register("POST /v4/routeplanner/free/{rest}", func(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusNotImplemented, "IP route planning is not enabled")
-	}, 1, 2)
+	})
 
 	register("GET /", func(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusNotFound, "route not found")
-	}, 2, 5)
+	})
 }
 func (s *Server) json(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")

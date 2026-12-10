@@ -93,16 +93,8 @@ type Config struct {
 	EventBuffer         int `json:"eventBuffer" yaml:"eventBuffer"`
 	OpusBitrate         int `json:"opusBitrate" yaml:"opusBitrate"`
 
-	// Ratelimiter
-	RateLimits RateLimit `json:"ratelimits" yaml:"ratelimits"`
-
 	// Webhook posts node events to an external endpoint.
 	Webhook Webhook `json:"webhook" yaml:"webhook"`
-}
-
-// RateLimit holds the request throttling switches.
-type RateLimit struct {
-	Enable bool `json:"enable" yaml:"enable"`
 }
 
 // Webhook describes where node events are posted. An endpoint that is a Discord
@@ -163,7 +155,6 @@ func Default() Config {
 		EventBuffer:                 256,
 		Webhook:                     Webhook{StateLatencySeconds: 5},
 		OpusBitrate:                 128000,
-		RateLimits:                  RateLimit{Enable: true},
 	}
 }
 
@@ -234,14 +225,13 @@ func Load(path string) (Config, error) {
 		}
 	}
 	for key, dest := range map[string]*bool{
-		"GOLALINK_YOUTUBE_NATIVE":    &c.YoutubeNative,
-		"GOLALINK_SOUNDCLOUD":        &c.SoundCloudNative,
-		"GOLALINK_YTDLP_ENABLED":     &c.YTDLPEnabled,
-		"GOLALINK_AUTO_DOWNLOAD":     &c.AutoDownload,
-		"GOLALINK_IN_PROCESS_AUDIO":  &c.InProcessAudio,
-		"GOLALINK_PRIVATE_NETWORKS":  &c.AllowPrivateNetworks,
-		"GOLALINK_RATELIMITS_ENABLE": &c.RateLimits.Enable,
-		"GOLALINK_WEBHOOK_ENABLED":   &c.Webhook.Enable,
+		"GOLALINK_YOUTUBE_NATIVE":   &c.YoutubeNative,
+		"GOLALINK_SOUNDCLOUD":       &c.SoundCloudNative,
+		"GOLALINK_YTDLP_ENABLED":    &c.YTDLPEnabled,
+		"GOLALINK_AUTO_DOWNLOAD":    &c.AutoDownload,
+		"GOLALINK_IN_PROCESS_AUDIO": &c.InProcessAudio,
+		"GOLALINK_PRIVATE_NETWORKS": &c.AllowPrivateNetworks,
+		"GOLALINK_WEBHOOK_ENABLED":  &c.Webhook.Enable,
 	} {
 		if v, ok := os.LookupEnv(key); ok {
 			*dest = !(v == "0" || strings.EqualFold(v, "false"))

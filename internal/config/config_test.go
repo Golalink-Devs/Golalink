@@ -61,7 +61,6 @@ func TestDefault(t *testing.T) {
 		{"allowPrivateNetworks", c.AllowPrivateNetworks, false},
 		{"webhook.enable", c.Webhook.Enable, false},
 		{"webhook.stateLatencySeconds", c.Webhook.StateLatencySeconds, 5},
-		{"ratelimits.enable", c.RateLimits.Enable, true},
 		{"maxPlayers", c.MaxPlayers, 100},
 		{"maxPlaylistTracks", c.MaxPlaylistTracks, 100},
 		{"opusBitrate", c.OpusBitrate, 128000},
@@ -331,14 +330,13 @@ func TestStringEnvironmentOverrides(t *testing.T) {
 
 func TestBooleanEnvironmentOverrides(t *testing.T) {
 	read := map[string]func(Config) bool{
-		"GOLALINK_YOUTUBE_NATIVE":    func(c Config) bool { return c.YoutubeNative },
-		"GOLALINK_SOUNDCLOUD":        func(c Config) bool { return c.SoundCloudNative },
-		"GOLALINK_YTDLP_ENABLED":     func(c Config) bool { return c.YTDLPEnabled },
-		"GOLALINK_AUTO_DOWNLOAD":     func(c Config) bool { return c.AutoDownload },
-		"GOLALINK_IN_PROCESS_AUDIO":  func(c Config) bool { return c.InProcessAudio },
-		"GOLALINK_PRIVATE_NETWORKS":  func(c Config) bool { return c.AllowPrivateNetworks },
-		"GOLALINK_RATELIMITS_ENABLE": func(c Config) bool { return c.RateLimits.Enable },
-		"GOLALINK_WEBHOOK_ENABLED":   func(c Config) bool { return c.Webhook.Enable },
+		"GOLALINK_YOUTUBE_NATIVE":   func(c Config) bool { return c.YoutubeNative },
+		"GOLALINK_SOUNDCLOUD":       func(c Config) bool { return c.SoundCloudNative },
+		"GOLALINK_YTDLP_ENABLED":    func(c Config) bool { return c.YTDLPEnabled },
+		"GOLALINK_AUTO_DOWNLOAD":    func(c Config) bool { return c.AutoDownload },
+		"GOLALINK_IN_PROCESS_AUDIO": func(c Config) bool { return c.InProcessAudio },
+		"GOLALINK_PRIVATE_NETWORKS": func(c Config) bool { return c.AllowPrivateNetworks },
+		"GOLALINK_WEBHOOK_ENABLED":  func(c Config) bool { return c.Webhook.Enable },
 	}
 
 	cases := []struct {
@@ -361,7 +359,6 @@ func TestBooleanEnvironmentOverrides(t *testing.T) {
 		{"GOLALINK_AUTO_DOWNLOAD", "1", true},
 		{"GOLALINK_IN_PROCESS_AUDIO", "0", false},
 		{"GOLALINK_PRIVATE_NETWORKS", "true", true},
-		{"GOLALINK_RATELIMITS_ENABLE", "0", false},
 		{"GOLALINK_WEBHOOK_ENABLED", "0", false},
 	}
 

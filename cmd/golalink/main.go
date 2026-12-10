@@ -151,7 +151,6 @@ func run() error {
 		"eventBuffer", c.EventBuffer,
 		"opusBitrate", c.OpusBitrate,
 		"allowPrivateNetworks", c.AllowPrivateNetworks,
-		"ratelimits", c.RateLimits.Enable,
 		"webhook", c.Webhook.Enable,
 	)
 	sources := source.New(c)

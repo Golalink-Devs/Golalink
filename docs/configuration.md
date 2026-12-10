@@ -308,16 +308,6 @@ Every count and timeout above must be between 1 and 100000, and `opusBitrate`
 between 16000 and 256000. A session whose buffer fills up is reclaimed instead of
 growing without bound.
 
-## Ratelimits
-
-| Option | Default | Meaning |
-|---|---|---|
-| `ratelimits.enable` | `true` | Apply the per-route request limits |
-
-Each route has its own token bucket and answers with `429` once it is exhausted.
-
-Turning this off removes the throttling; protected routes still require the password.
-
 ## Webhook
 
 | Option | Default | Meaning |
@@ -447,5 +437,4 @@ Boolean options accept `0` or `false` for off and anything else for on:
 | `GOLALINK_AUTO_DOWNLOAD` | `autoDownload` |
 | `GOLALINK_IN_PROCESS_AUDIO` | `inProcessAudio` |
 | `GOLALINK_PRIVATE_NETWORKS` | `allowPrivateNetworks` |
-| `GOLALINK_RATELIMITS_ENABLE` | `ratelimits.enable` |
 | `GOLALINK_WEBHOOK_ENABLED` | `webhook.enable` |
