@@ -71,7 +71,7 @@ opusBitrate: 128000                        # Opus bitrate in bit/s
 # -- Middleware --
 middleware:
   allowedIPs: []                           # Allow all ips with [] or ["*"]
-  truetedProxies: []                       # Trust all proxies with [] or ["*"]
+  trustedProxies: []                       # Trust all proxies with [] or ["*"]
 
 # --- Webhook ---
 webhook:

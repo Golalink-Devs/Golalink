@@ -34,11 +34,15 @@ func IPWhitelist(allowedCIDRs, trustedProxyCIDRs []string) func(http.Handler) ht
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			clientIP := getClientIP(r, trustedProxies)
-			if !isTrusted(clientIP, allowedNets) {
-				http.Error(w, "Forbidden: IP not allowed", http.StatusForbidden)
-				return
+			if len(allowedNets) > 0 {
+				clientIP := getClientIP(r, trustedProxies)
+
+				if !isTrusted(clientIP, allowedNets) {
+					http.Error(w, "Forbidden: IP not allowed", http.StatusForbidden)
+					return
+				}
 			}
+
 			next.ServeHTTP(w, r)
 		})
 	}
@@ -70,6 +74,9 @@ func getClientIP(r *http.Request, trustedProxies []*net.IPNet) net.IP {
 }
 
 func isTrusted(ip net.IP, trustedNets []*net.IPNet) bool {
+	if len(trustedNets) == 0 {
+		return true
+	}
 	if ip == nil {
 		return false
 	}
