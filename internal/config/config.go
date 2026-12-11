@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -95,6 +96,8 @@ type Config struct {
 
 	// Webhook posts node events to an external endpoint.
 	Webhook Webhook `json:"webhook" yaml:"webhook"`
+
+	MiddleWare Middleware `json:"middleware" yaml:"middleware"`
 }
 
 // Webhook describes where node events are posted. An endpoint that is a Discord
@@ -107,6 +110,11 @@ type Webhook struct {
 	// is the node-wide summary, so the interval is a latency rather than a tick.
 	// Zero turns the report off, leaving the endpoint carrying only events.
 	StateLatencySeconds int `json:"stateLatencySeconds" yaml:"stateLatencySeconds"`
+}
+
+type Middleware struct {
+	AllowedIPs     []string `json:"allowedIPs" yaml:"allowedIPs"`
+	TrustedProxies []string `json:"trustedProxies" yaml:"trustedProxies"`
 }
 
 // LogLevels, LogFormats and LogColors are the accepted values for the logging
@@ -154,7 +162,11 @@ func Default() Config {
 		StatsSeconds:                60,
 		EventBuffer:                 256,
 		Webhook:                     Webhook{StateLatencySeconds: 5},
-		OpusBitrate:                 128000,
+		MiddleWare: Middleware{
+			AllowedIPs:     []string{},
+			TrustedProxies: []string{},
+		},
+		OpusBitrate: 128000,
 	}
 }
 
@@ -267,6 +279,12 @@ func (c Config) Validate() error {
 	}
 	if c.Webhook.StateLatencySeconds < 0 || c.Webhook.StateLatencySeconds > 100000 {
 		return errors.New("webhook.stateLatencySeconds must be between 0 and 100000")
+	}
+	if slices.Contains(c.MiddleWare.AllowedIPs, "*") {
+		c.MiddleWare.AllowedIPs = []string{}
+	}
+	if slices.Contains(c.MiddleWare.TrustedProxies, "*") {
+		c.MiddleWare.TrustedProxies = []string{}
 	}
 	if u := strings.TrimSpace(c.Webhook.URL); u != "" {
 		parsed, err := url.Parse(u)
