@@ -12,12 +12,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golalink/internal/protocol"
+
 	"github.com/disgoorg/disgo/voice"
 	"github.com/disgoorg/godave"
 	"github.com/disgoorg/snowflake/v2"
 	"github.com/gorilla/websocket"
 	"github.com/thomas-vilte/dave-go/session"
-	"golalink/internal/protocol"
 )
 
 type Closed struct {
@@ -44,10 +45,12 @@ func Validate(v protocol.VoiceState) error {
 	}
 	// Discord sends the voice host with an optional port, for example
 	// "c-iad21-1a2b3c.discord.media:443". DisGo builds "wss://<endpoint>?v=4"
-	// from this value, so a port is valid; userinfo, path, query and fragment
-	// are not. The hostname rule below is what keeps non-Discord hosts out.
+	// from this value, so a port and a path are valid (newer endpoints such as
+	// "seas1234.discord.media/abc" carry one and it must be kept); userinfo,
+	// query, fragment and ".." segments are not. The hostname rule below is
+	// what keeps non-Discord hosts out.
 	u, e := url.Parse("wss://" + v.Endpoint)
-	if e != nil || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+	if e != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.Contains(u.Path, "..") {
 		return fmt.Errorf("invalid Discord voice endpoint %q", v.Endpoint)
 	}
 	host := strings.ToLower(u.Hostname())
