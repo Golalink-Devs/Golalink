@@ -18,6 +18,7 @@ import (
 	"golalink/internal/config"
 	"golalink/internal/logging"
 	"golalink/internal/lyrics"
+	"golalink/internal/middleware"
 	"golalink/internal/server"
 	"golalink/internal/source"
 	"golalink/internal/tools"
@@ -192,7 +193,11 @@ func run() error {
 		return err
 	}
 	defer srv.Close()
-	httpServer := &http.Server{Addr: c.Address, Handler: srv.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
+	handler := middleware.IPWhitelist(
+		c.MiddleWare.AllowedIPs,
+		c.MiddleWare.TrustedProxies,
+	)(srv.Handler())
+	httpServer := &http.Server{Addr: c.Address, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	errCh := make(chan error, 1)
