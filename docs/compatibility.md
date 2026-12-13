@@ -88,7 +88,7 @@ information and keeps the response smaller.
 
 | Item | Lavalink | Golalink |
 |---|---|---|
-| Configuration | `application.yml` | `config.yaml`, and `config.json` still loads |
+| Configuration | `application.yml` | `config.yaml`, and `config.yaml` still loads |
 | Log levels and format | `logback.xml` | `logLevel`, `logFormat`, `logColor`, `logDirectory` in the same file |
 | Failed requests | Whatever Logback is configured for | Always logged: 4xx at `warn`, 5xx at `error`, with method, path, status, size, source and duration |
 | `/v4/info` `sourceManagers` | The loaded source managers | Enabled sources, including `yt-dlp`, `deezer` and `bilibili` |

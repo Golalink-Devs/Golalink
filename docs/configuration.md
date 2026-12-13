@@ -445,6 +445,8 @@ string to force the empty value.
 | `SPOTIFY_REFRESH_TOKEN` | `spotifyRefreshToken` |
 | `SPOTIFY_MARKET` | `spotifyMarket` |
 | `GOLALINK_WEBHOOK_URL` | `webhook.url` |
+| `GOLALINK_MIDDLEWARE_ALLOWED_IPS` | `middleware.allowedIPs` |
+| `GOLALINK_MIDDLEWARE_TRUSTED_PROXIES` | `middleware.trustedProxies` |
 
 Boolean options accept `0` or `false` for off and anything else for on:
 
