@@ -45,6 +45,7 @@ type Service struct {
 	SoundCloud *SoundCloud
 	bilibili   *bilibiliSource
 	potClient  poTokenClient
+	ytOAuth    *youtubeOAuth
 	// Logger reports which resolution path served a load. It may be left nil,
 	// in which case the default logger is used.
 	Logger     *slog.Logger
@@ -64,8 +65,13 @@ func New(c config.Config) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
 	h := netguard.NewClient(c.AllowPrivateNetworks)
 	potClient, _ := potter.NewClient(potter.WithHTTPClient(h))
+	var oauth *youtubeOAuth
+	if c.YoutubeOAuthEnabled {
+		oauth = newYouTubeOAuth(h, c.YoutubeOAuthRefreshToken, c.YoutubeOAuthTokenFile)
+	}
 	return &Service{
 		potClient:  potClient,
+		ytOAuth:    oauth,
 		Config:     c,
 		HTTP:       h,
 		Spotify:    &Spotify{client: h, clientID: c.SpotifyClientID, secret: c.SpotifyClientSecret, refreshToken: c.SpotifyRefreshToken, market: c.SpotifyMarket, baseURL: "https://api.spotify.com/v1", tokenURL: "https://accounts.spotify.com/api/token"},

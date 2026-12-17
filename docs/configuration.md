@@ -248,6 +248,9 @@ to a plain ASCII rendering.
 | Option | Default | Meaning |
 |---|---|---|
 | `youtubeNative` | `true` | Use the built-in InnerTube client for YouTube |
+| `youtubeOAuthEnabled` | `false` | Enable YouTube Android VR device-code login |
+| `youtubeOAuthRefreshToken` | empty | Existing Android VR OAuth refresh token |
+| `youtubeOAuthTokenFile` | `.tools/youtube-vr-oauth.json` | File for the refresh token created by device login |
 | `youtubeAutoPoToken` | `true` | Generate MWEB Player and stream PO tokens when native clients fail |
 | `youtubeEndpoint` | `https://youtubei.googleapis.com` | InnerTube host |
 | `youtubeMusicEndpoint` | `https://music.youtube.com` | Host used by `ytmsearch:` |
@@ -274,6 +277,20 @@ Spotify client id and secret must be set together. A refresh token additionally
 requires the client id and secret, and any Spotify credential requires a market.
 Turning `youtubeNative` or `soundcloudNative` off also requires the corresponding
 endpoints to be set.
+
+To sign in like the Lavalink YouTube source, enable `youtubeOAuthEnabled` and
+start Golalink. If no Android VR refresh token is configured or saved, the log
+shows a Google verification URL and device code. Open the URL, enter the code,
+and authorize the account. Golalink stores the refresh token in
+`youtubeOAuthTokenFile` and refreshes access tokens automatically. Keep that
+file private. Docker Compose persists the default file in the `tools` volume;
+set `GOLALINK_YOUTUBE_OAUTH_ENABLED=true` and read the Golalink service logs for
+the code. Alternatively set `youtubeOAuthRefreshToken` (or
+`GOLALINK_YOUTUBE_OAUTH_REFRESH_TOKEN`) to an existing Android VR refresh
+token. TV refresh tokens use different OAuth credentials and are not compatible.
+Only the native ANDROID_VR client uses this login; yt-dlp and the other clients
+do not receive the OAuth token. YouTube may still reject playback depending on
+the account, IP address, and stream format.
 
 `youtubePoToken` and `youtubeVisitorData` must be set together. When the
 native clients fail, Golalink can generate MWEB Player and stream PO tokens in
@@ -467,6 +484,9 @@ Boolean options accept `0` or `false` for off and anything else for on:
 | Variable | Option |
 |---|---|
 | `GOLALINK_YOUTUBE_NATIVE` | `youtubeNative` |
+| `GOLALINK_YOUTUBE_OAUTH_ENABLED` | `youtubeOAuthEnabled` |
+| `GOLALINK_YOUTUBE_OAUTH_REFRESH_TOKEN` | `youtubeOAuthRefreshToken` |
+| `GOLALINK_YOUTUBE_OAUTH_TOKEN_FILE` | `youtubeOAuthTokenFile` |
 | `GOLALINK_YOUTUBE_AUTO_PO_TOKEN` | `youtubeAutoPoToken` |
 | `GOLALINK_SOUNDCLOUD` | `soundcloudNative` |
 | `GOLALINK_YTDLP_ENABLED` | `ytDlpEnabled` |

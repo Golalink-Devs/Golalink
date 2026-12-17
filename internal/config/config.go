@@ -55,11 +55,14 @@ type Config struct {
 	YTDLP        string `json:"ytDlp" yaml:"ytDlp"`
 	YTDLPEnabled bool   `json:"ytDlpEnabled" yaml:"ytDlpEnabled"`
 
-	YoutubeAutoPoToken   bool   `json:"youtubeAutoPoToken" yaml:"youtubeAutoPoToken"`
-	YoutubeNative        bool   `json:"youtubeNative" yaml:"youtubeNative"`
-	YoutubeEndpoint      string `json:"youtubeEndpoint" yaml:"youtubeEndpoint"`
-	YoutubeMusicEndpoint string `json:"youtubeMusicEndpoint" yaml:"youtubeMusicEndpoint"`
-	YoutubeClientVersion string `json:"youtubeClientVersion" yaml:"youtubeClientVersion"`
+	YoutubeOAuthEnabled      bool   `json:"youtubeOAuthEnabled" yaml:"youtubeOAuthEnabled"`
+	YoutubeOAuthRefreshToken string `json:"youtubeOAuthRefreshToken" yaml:"youtubeOAuthRefreshToken"`
+	YoutubeOAuthTokenFile    string `json:"youtubeOAuthTokenFile" yaml:"youtubeOAuthTokenFile"`
+	YoutubeAutoPoToken       bool   `json:"youtubeAutoPoToken" yaml:"youtubeAutoPoToken"`
+	YoutubeNative            bool   `json:"youtubeNative" yaml:"youtubeNative"`
+	YoutubeEndpoint          string `json:"youtubeEndpoint" yaml:"youtubeEndpoint"`
+	YoutubeMusicEndpoint     string `json:"youtubeMusicEndpoint" yaml:"youtubeMusicEndpoint"`
+	YoutubeClientVersion     string `json:"youtubeClientVersion" yaml:"youtubeClientVersion"`
 	// YoutubePoToken is a Proof of Origin token generated outside the node, for
 	// example by a BotGuard attestation. It is session-bound, so it is only
 	// accepted together with the YoutubeVisitorData it was generated for.
@@ -156,6 +159,7 @@ func Default() Config {
 		YTDLPEnabled:                true,
 		YoutubeNative:               true,
 		YoutubeAutoPoToken:          true,
+		YoutubeOAuthTokenFile:       ".tools/youtube-vr-oauth.json",
 		YoutubeEndpoint:             "https://youtubei.googleapis.com",
 		YoutubeMusicEndpoint:        "https://music.youtube.com",
 		SoundCloudNative:            true,
@@ -223,33 +227,35 @@ func Load(path string) (Config, error) {
 		}
 	}
 	for key, dest := range map[string]*string{
-		"GOLALINK_ADDRESS":                   &c.Address,
-		"GOLALINK_PASSWORD":                  &c.Password,
-		"GOLALINK_FFMPEG":                    &c.FFmpeg,
-		"GOLALINK_TOOLS_DIRECTORY":           &c.ToolsDirectory,
-		"GOLALINK_LOG_LEVEL":                 &c.LogLevel,
-		"GOLALINK_LOG_FORMAT":                &c.LogFormat,
-		"GOLALINK_LOG_DIRECTORY":             &c.LogDirectory,
-		"GOLALINK_LOG_COLOR":                 &c.LogColor,
-		"GOLALINK_YTDLP":                     &c.YTDLP,
-		"GOLALINK_YOUTUBE_ENDPOINT":          &c.YoutubeEndpoint,
-		"GOLALINK_YOUTUBE_MUSIC_ENDPOINT":    &c.YoutubeMusicEndpoint,
-		"GOLALINK_YOUTUBE_CLIENT_VERSION":    &c.YoutubeClientVersion,
-		"GOLALINK_YOUTUBE_PO_TOKEN":          &c.YoutubePoToken,
-		"GOLALINK_YOUTUBE_VISITOR_DATA":      &c.YoutubeVisitorData,
-		"GOLALINK_YOUTUBE_PO_TOKEN_PROVIDER": &c.YoutubePoTokenProvider,
-		"GOLALINK_YOUTUBE_COOKIES":           &c.YoutubeCookies,
-		"GOLALINK_SOUNDCLOUD_API_ENDPOINT":   &c.SoundCloudAPIEndpoint,
-		"GOLALINK_SOUNDCLOUD_WEB_ENDPOINT":   &c.SoundCloudWebEndpoint,
-		"GOLALINK_SOUNDCLOUD_CLIENT_ID":      &c.SoundCloudClientID,
-		"GOLALINK_BILIBILI_SESSDATA":         &c.BilibiliSESSDATA,
-		"GOLALINK_DEEZER_API_ENDPOINT":       &c.DeezerAPIEndpoint,
-		"SPOTIFY_CLIENT_ID":                  &c.SpotifyClientID,
-		"SPOTIFY_CLIENT_SECRET":              &c.SpotifyClientSecret,
-		"SPOTIFY_REFRESH_TOKEN":              &c.SpotifyRefreshToken,
-		"SPOTIFY_MARKET":                     &c.SpotifyMarket,
-		"GOLALINK_LYRICS_SOURCE":             &c.LyricsSource,
-		"GOLALINK_WEBHOOK_URL":               &c.Webhook.URL,
+		"GOLALINK_ADDRESS":                     &c.Address,
+		"GOLALINK_PASSWORD":                    &c.Password,
+		"GOLALINK_FFMPEG":                      &c.FFmpeg,
+		"GOLALINK_TOOLS_DIRECTORY":             &c.ToolsDirectory,
+		"GOLALINK_LOG_LEVEL":                   &c.LogLevel,
+		"GOLALINK_LOG_FORMAT":                  &c.LogFormat,
+		"GOLALINK_LOG_DIRECTORY":               &c.LogDirectory,
+		"GOLALINK_LOG_COLOR":                   &c.LogColor,
+		"GOLALINK_YTDLP":                       &c.YTDLP,
+		"GOLALINK_YOUTUBE_ENDPOINT":            &c.YoutubeEndpoint,
+		"GOLALINK_YOUTUBE_MUSIC_ENDPOINT":      &c.YoutubeMusicEndpoint,
+		"GOLALINK_YOUTUBE_OAUTH_REFRESH_TOKEN": &c.YoutubeOAuthRefreshToken,
+		"GOLALINK_YOUTUBE_OAUTH_TOKEN_FILE":    &c.YoutubeOAuthTokenFile,
+		"GOLALINK_YOUTUBE_CLIENT_VERSION":      &c.YoutubeClientVersion,
+		"GOLALINK_YOUTUBE_PO_TOKEN":            &c.YoutubePoToken,
+		"GOLALINK_YOUTUBE_VISITOR_DATA":        &c.YoutubeVisitorData,
+		"GOLALINK_YOUTUBE_PO_TOKEN_PROVIDER":   &c.YoutubePoTokenProvider,
+		"GOLALINK_YOUTUBE_COOKIES":             &c.YoutubeCookies,
+		"GOLALINK_SOUNDCLOUD_API_ENDPOINT":     &c.SoundCloudAPIEndpoint,
+		"GOLALINK_SOUNDCLOUD_WEB_ENDPOINT":     &c.SoundCloudWebEndpoint,
+		"GOLALINK_SOUNDCLOUD_CLIENT_ID":        &c.SoundCloudClientID,
+		"GOLALINK_BILIBILI_SESSDATA":           &c.BilibiliSESSDATA,
+		"GOLALINK_DEEZER_API_ENDPOINT":         &c.DeezerAPIEndpoint,
+		"SPOTIFY_CLIENT_ID":                    &c.SpotifyClientID,
+		"SPOTIFY_CLIENT_SECRET":                &c.SpotifyClientSecret,
+		"SPOTIFY_REFRESH_TOKEN":                &c.SpotifyRefreshToken,
+		"SPOTIFY_MARKET":                       &c.SpotifyMarket,
+		"GOLALINK_LYRICS_SOURCE":               &c.LyricsSource,
+		"GOLALINK_WEBHOOK_URL":                 &c.Webhook.URL,
 	} {
 		if v, ok := os.LookupEnv(key); ok {
 			*dest = v
@@ -257,6 +263,7 @@ func Load(path string) (Config, error) {
 	}
 	for key, dest := range map[string]*bool{
 		"GOLALINK_YOUTUBE_NATIVE":        &c.YoutubeNative,
+		"GOLALINK_YOUTUBE_OAUTH_ENABLED": &c.YoutubeOAuthEnabled,
 		"GOLALINK_YOUTUBE_AUTO_PO_TOKEN": &c.YoutubeAutoPoToken,
 		"GOLALINK_SOUNDCLOUD":            &c.SoundCloudNative,
 		"GOLALINK_YTDLP_ENABLED":         &c.YTDLPEnabled,
@@ -314,6 +321,9 @@ func (c Config) Validate() error {
 	}
 	if c.YoutubeNative && (c.YoutubeEndpoint == "" || c.YoutubeMusicEndpoint == "") {
 		return errors.New("youtubeEndpoint and youtubeMusicEndpoint are required while youtubeNative is on")
+	}
+	if c.YoutubeOAuthEnabled && c.YoutubeOAuthTokenFile == "" && c.YoutubeOAuthRefreshToken == "" {
+		return errors.New("youtubeOAuthTokenFile or youtubeOAuthRefreshToken is required when OAuth is enabled")
 	}
 	if (c.YoutubePoToken == "") != (c.YoutubeVisitorData == "") {
 		return errors.New("youtubePoToken and youtubeVisitorData must both be set")

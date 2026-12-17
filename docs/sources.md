@@ -42,9 +42,14 @@ as a playable URL.
 
 **Formats.** The usable YouTube format is the muxed progressive one, about
 128 kbps AAC, and the audio track is taken out of it while it plays. The
-audio-only adaptive formats are only handed out alongside a proof-of-origin
-token or through SABR. SABR is not implemented and Golalink does not generate
-tokens, so the native client does not depend on them.
+audio-only adaptive formats can require a proof-of-origin token or SABR. SABR
+and player signature deciphering are not implemented in the native client;
+yt-dlp can be used as a fallback when native clients cannot produce a direct URL.
+
+**Login.** The optional [Android VR device login](configuration.md#sources)
+uses the same type of OAuth flow as Lavalink's YouTube source. When enabled,
+Golalink tries the signed-in Android VR client first and refreshes its access
+token automatically. TV refresh tokens and yt-dlp do not use this VR login.
 
 **PO token.** When [`youtubePoToken` and `youtubeVisitorData`](configuration.md#sources)
 are set, every native `player` request carries the token in
@@ -56,8 +61,8 @@ carries the token as `pot`. The yt-dlp fallback receives the same pair through
 
 **Client versions.** YouTube rejects older InnerTube client versions as they age,
 so the native client tries its configured clients in turn and reports each
-client's reason if all of them fail. `youtubeClientVersion` overrides the version
-of the first client only.
+client's reason if all of them fail. `youtubeClientVersion` overrides the
+ANDROID client version.
 
 **Search with no results.** YouTube matches multi-word queries strictly, so a rare
 title can return nothing at all. When that happens the query is retried with

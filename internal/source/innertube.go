@@ -108,6 +108,9 @@ func (s *Service) itClients() []itClient {
 	if v := strings.TrimSpace(s.Config.YoutubeClientVersion); v != "" {
 		clients[0].Version = v
 	}
+	if s.ytOAuth != nil {
+		clients[0], clients[1] = clients[1], clients[0]
+	}
 	return clients
 }
 
@@ -187,6 +190,17 @@ func (s *Service) itCallHost(ctx context.Context, base string, c itClient, versi
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", c.UserAgent)
 	req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+	if c.Name == "ANDROID_VR" && s.ytOAuth != nil {
+		host := req.URL.Hostname()
+		if req.URL.Scheme != "https" || (host != "youtubei.googleapis.com" && host != "youtube.com" && !strings.HasSuffix(host, ".youtube.com")) {
+			return nil, errors.New("refusing to send YouTube OAuth token to a non-YouTube endpoint")
+		}
+		token, err := s.ytOAuth.token(ctx)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	if ctxMap, ok := body["context"].(map[string]any); ok {
 		if client, ok := ctxMap["client"].(map[string]any); ok {
 			if v, ok := client["visitorData"].(string); ok && v != "" {

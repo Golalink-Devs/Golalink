@@ -6,6 +6,11 @@ Lavalink or NodeLink server source was copied into this project.
 Exact versions and checksums are in `go.mod` and `go.sum`. The licences below come
 from each module's own LICENSE file.
 
+The YouTube Android VR device authorization protocol and client details follow
+[lavalink-devs/youtube-source](https://github.com/lavalink-devs/youtube-source),
+Copyright (c) 2024 devoxin, MIT. Its licence is included in
+`licenses/youtube-source-MIT.txt`.
+
 ## Direct dependencies
 
 | Component | Version | Used for | Licence |

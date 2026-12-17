@@ -20,6 +20,9 @@ ytDlpEnabled: true                         # yt-dlp fallback
 ytDlp: yt-dlp                              # yt-dlp executable
 
 # --- YouTube ---
+youtubeOAuthEnabled: false                 # Android VR device-code login
+youtubeOAuthRefreshToken: ""               # optional existing Android VR refresh token
+youtubeOAuthTokenFile: .tools/youtube-vr-oauth.json # generated credentials, keep private
 youtubeAutoPoToken: true                   # generate MWEB tokens inside the node
 youtubeNative: true                        # native InnerTube client
 youtubeEndpoint: https://youtubei.googleapis.com

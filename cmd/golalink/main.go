@@ -157,6 +157,9 @@ func run() error {
 	sources := source.New(c)
 	sources.Logger = logger
 	defer sources.Close()
+	if err := sources.StartYouTubeOAuth(); err != nil {
+		return fmt.Errorf("YouTube OAuth: %w", err)
+	}
 	ffmpegEngine := &audio.FFmpeg{Config: c, Source: sources, Logger: logger}
 	engine := audio.Engine(ffmpegEngine)
 	if c.InProcessAudio {
