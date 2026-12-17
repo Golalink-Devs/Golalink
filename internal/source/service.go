@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/G74v3Dw31137/potter"
 	"golalink/internal/config"
 	"golalink/internal/netguard"
 	"golalink/internal/process"
@@ -31,6 +32,11 @@ type cacheEntry struct {
 	data    []byte
 	expires time.Time
 }
+type poTokenClient interface {
+	Tokens(context.Context, string) (potter.Tokens, error)
+	Close() error
+}
+
 type Service struct {
 	Config     config.Config
 	HTTP       *http.Client
@@ -38,6 +44,7 @@ type Service struct {
 	Deezer     *Deezer
 	SoundCloud *SoundCloud
 	bilibili   *bilibiliSource
+	potClient  poTokenClient
 	// Logger reports which resolution path served a load. It may be left nil,
 	// in which case the default logger is used.
 	Logger     *slog.Logger
@@ -56,7 +63,9 @@ type Service struct {
 func New(c config.Config) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
 	h := netguard.NewClient(c.AllowPrivateNetworks)
+	potClient, _ := potter.NewClient(potter.WithHTTPClient(h))
 	return &Service{
+		potClient:  potClient,
 		Config:     c,
 		HTTP:       h,
 		Spotify:    &Spotify{client: h, clientID: c.SpotifyClientID, secret: c.SpotifyClientSecret, refreshToken: c.SpotifyRefreshToken, market: c.SpotifyMarket, baseURL: "https://api.spotify.com/v1", tokenURL: "https://accounts.spotify.com/api/token"},
@@ -70,7 +79,13 @@ func New(c config.Config) *Service {
 		lru:        list.New(),
 	}
 }
-func (s *Service) Close() { s.cancel(); s.HTTP.CloseIdleConnections() }
+func (s *Service) Close() {
+	s.cancel()
+	if s.potClient != nil {
+		_ = s.potClient.Close()
+	}
+	s.HTTP.CloseIdleConnections()
+}
 
 // log returns the configured logger, falling back to the process default so a
 // Service built directly in a test still works.

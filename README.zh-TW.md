@@ -74,7 +74,7 @@ docker run -d --name golalink \
 go build -trimpath -o bin/golalink ./cmd/golalink
 ```
 
-需要 Go 1.26.5 或更新。執行時需要什麼見[執行需求](#執行需求)。
+需要 Go 1.27 或更新。執行時需要什麼見[執行需求](#執行需求)。
 
 ## 執行需求
 

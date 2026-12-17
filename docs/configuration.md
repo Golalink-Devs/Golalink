@@ -248,11 +248,14 @@ to a plain ASCII rendering.
 | Option | Default | Meaning |
 |---|---|---|
 | `youtubeNative` | `true` | Use the built-in InnerTube client for YouTube |
+| `youtubeAutoPoToken` | `true` | Generate MWEB Player and stream PO tokens when native clients fail |
 | `youtubeEndpoint` | `https://youtubei.googleapis.com` | InnerTube host |
 | `youtubeMusicEndpoint` | `https://music.youtube.com` | Host used by `ytmsearch:` |
 | `youtubeClientVersion` | empty | Override the InnerTube client version |
 | `youtubePoToken` | empty | YouTube Proof of Origin (PO) token. Requires `youtubeVisitorData` |
 | `youtubeVisitorData` | empty | Visitor data the PO token was generated for |
+| `youtubePoTokenProvider` | empty | bgutil HTTP provider URL for automatic yt-dlp PO tokens |
+| `youtubeCookies` | empty | Path to a Netscape-format YouTube cookies file for yt-dlp |
 | `soundcloudNative` | `true` | Use the built-in SoundCloud client |
 | `soundcloudApiEndpoint` | `https://api-v2.soundcloud.com` | SoundCloud API host |
 | `soundcloudWebEndpoint` | `https://soundcloud.com` | Site read to discover a client id |
@@ -272,11 +275,20 @@ requires the client id and secret, and any Spotify credential requires a market.
 Turning `youtubeNative` or `soundcloudNative` off also requires the corresponding
 endpoints to be set.
 
-`youtubePoToken` and `youtubeVisitorData` are set together or not at all, because
-a PO token is bound to the visitor session it was generated for. Golalink does
-not generate tokens; produce a pair with an external PO token generator or copy
-them from a logged-out browser session. Tokens expire, so replace
-the pair and restart the node when YouTube starts refusing playback again.
+`youtubePoToken` and `youtubeVisitorData` must be set together. When the
+native clients fail, Golalink can generate MWEB Player and stream PO tokens in
+process. Token generation requires network access to YouTube and Google. If
+YouTube still requires a signed-in session, provide a Netscape-format cookies
+file through `youtubeCookies` for the yt-dlp fallback. Treat this file as a
+password. For Docker, mount a writable private copy and set
+`GOLALINK_YOUTUBE_COOKIES` to its container path. Token generation does not
+guarantee YouTube will accept playback.
+
+Optionally, install the [bgutil provider and yt-dlp plugin](https://github.com/Brainicism/bgutil-ytdlp-pot-provider)
+and set `youtubePoTokenProvider` to use that provider with yt-dlp. Keep the
+provider private because it has no authentication.
+
+Alternatively, configure a manually generated token and its matching visitor data.
 
 For Bilibili login, sign in on `www.bilibili.com` and copy the value of the
 `SESSDATA` cookie from your browser's developer tools. Put the value in
@@ -435,6 +447,8 @@ string to force the empty value.
 | `GOLALINK_YOUTUBE_CLIENT_VERSION` | `youtubeClientVersion` |
 | `GOLALINK_YOUTUBE_PO_TOKEN` | `youtubePoToken` |
 | `GOLALINK_YOUTUBE_VISITOR_DATA` | `youtubeVisitorData` |
+| `GOLALINK_YOUTUBE_PO_TOKEN_PROVIDER` | `youtubePoTokenProvider` |
+| `GOLALINK_YOUTUBE_COOKIES` | `youtubeCookies` |
 | `GOLALINK_SOUNDCLOUD_API_ENDPOINT` | `soundcloudApiEndpoint` |
 | `GOLALINK_SOUNDCLOUD_WEB_ENDPOINT` | `soundcloudWebEndpoint` |
 | `GOLALINK_SOUNDCLOUD_CLIENT_ID` | `soundcloudClientId` |
@@ -453,6 +467,7 @@ Boolean options accept `0` or `false` for off and anything else for on:
 | Variable | Option |
 |---|---|
 | `GOLALINK_YOUTUBE_NATIVE` | `youtubeNative` |
+| `GOLALINK_YOUTUBE_AUTO_PO_TOKEN` | `youtubeAutoPoToken` |
 | `GOLALINK_SOUNDCLOUD` | `soundcloudNative` |
 | `GOLALINK_YTDLP_ENABLED` | `ytDlpEnabled` |
 | `GOLALINK_AUTO_DOWNLOAD` | `autoDownload` |

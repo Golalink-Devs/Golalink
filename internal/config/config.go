@@ -55,6 +55,7 @@ type Config struct {
 	YTDLP        string `json:"ytDlp" yaml:"ytDlp"`
 	YTDLPEnabled bool   `json:"ytDlpEnabled" yaml:"ytDlpEnabled"`
 
+	YoutubeAutoPoToken   bool   `json:"youtubeAutoPoToken" yaml:"youtubeAutoPoToken"`
 	YoutubeNative        bool   `json:"youtubeNative" yaml:"youtubeNative"`
 	YoutubeEndpoint      string `json:"youtubeEndpoint" yaml:"youtubeEndpoint"`
 	YoutubeMusicEndpoint string `json:"youtubeMusicEndpoint" yaml:"youtubeMusicEndpoint"`
@@ -64,6 +65,10 @@ type Config struct {
 	// accepted together with the YoutubeVisitorData it was generated for.
 	YoutubePoToken     string `json:"youtubePoToken" yaml:"youtubePoToken"`
 	YoutubeVisitorData string `json:"youtubeVisitorData" yaml:"youtubeVisitorData"`
+	// YoutubePoTokenProvider is the bgutil HTTP provider used by yt-dlp.
+	YoutubePoTokenProvider string `json:"youtubePoTokenProvider" yaml:"youtubePoTokenProvider"`
+	// YoutubeCookies is a path to a Netscape-format cookie file for yt-dlp.
+	YoutubeCookies string `json:"youtubeCookies" yaml:"youtubeCookies"`
 
 	SoundCloudNative            bool   `json:"soundcloudNative" yaml:"soundcloudNative"`
 	SoundCloudAPIEndpoint       string `json:"soundcloudApiEndpoint" yaml:"soundcloudApiEndpoint"`
@@ -150,6 +155,7 @@ func Default() Config {
 		YTDLP:                       "yt-dlp",
 		YTDLPEnabled:                true,
 		YoutubeNative:               true,
+		YoutubeAutoPoToken:          true,
 		YoutubeEndpoint:             "https://youtubei.googleapis.com",
 		YoutubeMusicEndpoint:        "https://music.youtube.com",
 		SoundCloudNative:            true,
@@ -217,44 +223,47 @@ func Load(path string) (Config, error) {
 		}
 	}
 	for key, dest := range map[string]*string{
-		"GOLALINK_ADDRESS":                 &c.Address,
-		"GOLALINK_PASSWORD":                &c.Password,
-		"GOLALINK_FFMPEG":                  &c.FFmpeg,
-		"GOLALINK_TOOLS_DIRECTORY":         &c.ToolsDirectory,
-		"GOLALINK_LOG_LEVEL":               &c.LogLevel,
-		"GOLALINK_LOG_FORMAT":              &c.LogFormat,
-		"GOLALINK_LOG_DIRECTORY":           &c.LogDirectory,
-		"GOLALINK_LOG_COLOR":               &c.LogColor,
-		"GOLALINK_YTDLP":                   &c.YTDLP,
-		"GOLALINK_YOUTUBE_ENDPOINT":        &c.YoutubeEndpoint,
-		"GOLALINK_YOUTUBE_MUSIC_ENDPOINT":  &c.YoutubeMusicEndpoint,
-		"GOLALINK_YOUTUBE_CLIENT_VERSION":  &c.YoutubeClientVersion,
-		"GOLALINK_YOUTUBE_PO_TOKEN":        &c.YoutubePoToken,
-		"GOLALINK_YOUTUBE_VISITOR_DATA":    &c.YoutubeVisitorData,
-		"GOLALINK_SOUNDCLOUD_API_ENDPOINT": &c.SoundCloudAPIEndpoint,
-		"GOLALINK_SOUNDCLOUD_WEB_ENDPOINT": &c.SoundCloudWebEndpoint,
-		"GOLALINK_SOUNDCLOUD_CLIENT_ID":    &c.SoundCloudClientID,
-		"GOLALINK_BILIBILI_SESSDATA":       &c.BilibiliSESSDATA,
-		"GOLALINK_DEEZER_API_ENDPOINT":     &c.DeezerAPIEndpoint,
-		"SPOTIFY_CLIENT_ID":                &c.SpotifyClientID,
-		"SPOTIFY_CLIENT_SECRET":            &c.SpotifyClientSecret,
-		"SPOTIFY_REFRESH_TOKEN":            &c.SpotifyRefreshToken,
-		"SPOTIFY_MARKET":                   &c.SpotifyMarket,
-		"GOLALINK_LYRICS_SOURCE":           &c.LyricsSource,
-		"GOLALINK_WEBHOOK_URL":             &c.Webhook.URL,
+		"GOLALINK_ADDRESS":                   &c.Address,
+		"GOLALINK_PASSWORD":                  &c.Password,
+		"GOLALINK_FFMPEG":                    &c.FFmpeg,
+		"GOLALINK_TOOLS_DIRECTORY":           &c.ToolsDirectory,
+		"GOLALINK_LOG_LEVEL":                 &c.LogLevel,
+		"GOLALINK_LOG_FORMAT":                &c.LogFormat,
+		"GOLALINK_LOG_DIRECTORY":             &c.LogDirectory,
+		"GOLALINK_LOG_COLOR":                 &c.LogColor,
+		"GOLALINK_YTDLP":                     &c.YTDLP,
+		"GOLALINK_YOUTUBE_ENDPOINT":          &c.YoutubeEndpoint,
+		"GOLALINK_YOUTUBE_MUSIC_ENDPOINT":    &c.YoutubeMusicEndpoint,
+		"GOLALINK_YOUTUBE_CLIENT_VERSION":    &c.YoutubeClientVersion,
+		"GOLALINK_YOUTUBE_PO_TOKEN":          &c.YoutubePoToken,
+		"GOLALINK_YOUTUBE_VISITOR_DATA":      &c.YoutubeVisitorData,
+		"GOLALINK_YOUTUBE_PO_TOKEN_PROVIDER": &c.YoutubePoTokenProvider,
+		"GOLALINK_YOUTUBE_COOKIES":           &c.YoutubeCookies,
+		"GOLALINK_SOUNDCLOUD_API_ENDPOINT":   &c.SoundCloudAPIEndpoint,
+		"GOLALINK_SOUNDCLOUD_WEB_ENDPOINT":   &c.SoundCloudWebEndpoint,
+		"GOLALINK_SOUNDCLOUD_CLIENT_ID":      &c.SoundCloudClientID,
+		"GOLALINK_BILIBILI_SESSDATA":         &c.BilibiliSESSDATA,
+		"GOLALINK_DEEZER_API_ENDPOINT":       &c.DeezerAPIEndpoint,
+		"SPOTIFY_CLIENT_ID":                  &c.SpotifyClientID,
+		"SPOTIFY_CLIENT_SECRET":              &c.SpotifyClientSecret,
+		"SPOTIFY_REFRESH_TOKEN":              &c.SpotifyRefreshToken,
+		"SPOTIFY_MARKET":                     &c.SpotifyMarket,
+		"GOLALINK_LYRICS_SOURCE":             &c.LyricsSource,
+		"GOLALINK_WEBHOOK_URL":               &c.Webhook.URL,
 	} {
 		if v, ok := os.LookupEnv(key); ok {
 			*dest = v
 		}
 	}
 	for key, dest := range map[string]*bool{
-		"GOLALINK_YOUTUBE_NATIVE":   &c.YoutubeNative,
-		"GOLALINK_SOUNDCLOUD":       &c.SoundCloudNative,
-		"GOLALINK_YTDLP_ENABLED":    &c.YTDLPEnabled,
-		"GOLALINK_AUTO_DOWNLOAD":    &c.AutoDownload,
-		"GOLALINK_IN_PROCESS_AUDIO": &c.InProcessAudio,
-		"GOLALINK_PRIVATE_NETWORKS": &c.AllowPrivateNetworks,
-		"GOLALINK_WEBHOOK_ENABLED":  &c.Webhook.Enable,
+		"GOLALINK_YOUTUBE_NATIVE":        &c.YoutubeNative,
+		"GOLALINK_YOUTUBE_AUTO_PO_TOKEN": &c.YoutubeAutoPoToken,
+		"GOLALINK_SOUNDCLOUD":            &c.SoundCloudNative,
+		"GOLALINK_YTDLP_ENABLED":         &c.YTDLPEnabled,
+		"GOLALINK_AUTO_DOWNLOAD":         &c.AutoDownload,
+		"GOLALINK_IN_PROCESS_AUDIO":      &c.InProcessAudio,
+		"GOLALINK_PRIVATE_NETWORKS":      &c.AllowPrivateNetworks,
+		"GOLALINK_WEBHOOK_ENABLED":       &c.Webhook.Enable,
 	} {
 		if v, ok := os.LookupEnv(key); ok {
 			*dest = !(v == "0" || strings.EqualFold(v, "false"))
@@ -312,6 +321,12 @@ func (c Config) Validate() error {
 	for name, value := range map[string]string{"youtubePoToken": c.YoutubePoToken, "youtubeVisitorData": c.YoutubeVisitorData} {
 		if !tokenSafe(value) {
 			return fmt.Errorf("%s must be a single token without spaces or separators", name)
+		}
+	}
+	if u := c.YoutubePoTokenProvider; u != "" {
+		parsed, err := url.Parse(u)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil || strings.ContainsAny(u, ";,\r\n") {
+			return errors.New("youtubePoTokenProvider must be an http or https URL without credentials or separators")
 		}
 	}
 	if c.SoundCloudNative && (c.SoundCloudAPIEndpoint == "" || c.SoundCloudWebEndpoint == "") {

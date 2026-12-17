@@ -16,6 +16,7 @@ import (
 func TestYouTubePlaybackTriesAnotherClientAfterRejectedURL(t *testing.T) {
 	c := config.Default()
 	c.YTDLPEnabled = false
+	c.YoutubeAutoPoToken = false
 	s := New(c)
 	t.Cleanup(s.Close)
 	var clients []string
@@ -59,6 +60,7 @@ func TestYouTubePlaybackTriesAnotherClientAfterRejectedURL(t *testing.T) {
 func TestYouTubePlaybackReportsNativeFailureWhenFallbackDisabled(t *testing.T) {
 	c := config.Default()
 	c.YTDLPEnabled = false
+	c.YoutubeAutoPoToken = false
 	s := New(c)
 	t.Cleanup(s.Close)
 	s.HTTP.Transport = bilibiliTestTransport(func(r *http.Request) (*http.Response, error) {

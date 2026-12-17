@@ -77,7 +77,7 @@ non-root user. The Docker Compose example below uses a read-only filesystem.
 go build -trimpath -o bin/golalink ./cmd/golalink
 ```
 
-Go 1.26.5 or newer is required. See [Requirements](#requirements) for what the
+Go 1.27 or newer is required. See [Requirements](#requirements) for what the
 node needs at runtime.
 
 ## Requirements

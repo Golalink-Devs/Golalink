@@ -70,7 +70,7 @@ jobs:
         with:
           context: .
           # Only the platforms every base image in the Dockerfile publishes.
-          # debian:bookworm-slim and golang:1.26-bookworm have 386 but
+          # debian:bookworm-slim and golang:1.27-bookworm have 386 but
           # node:22-bookworm-slim does not, and none of the three has s390x, so
           # asking for either one fails the whole build with "no match for
           # platform in manifest". The release still ships 386 and s390x

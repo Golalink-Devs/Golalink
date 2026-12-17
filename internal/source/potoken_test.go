@@ -1,7 +1,9 @@
 package source
 
 import (
+	"context"
 	"encoding/json"
+	"github.com/G74v3Dw31137/potter"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -92,5 +94,61 @@ func TestInnerTubeWithoutPoTokenSendsNothing(t *testing.T) {
 		if a == "--extractor-args" {
 			t.Fatal("yt-dlp given extractor arguments without configuration")
 		}
+	}
+}
+
+func TestYtdlpAutomaticPoTokenAndCookies(t *testing.T) {
+	c := config.Default()
+	c.YoutubePoTokenProvider = "http://pot-provider:4416"
+	c.YoutubeCookies = "/secrets/youtube cookies.txt"
+	s := New(c)
+	t.Cleanup(s.Close)
+	args := s.ytdlpArgs()
+	joined := strings.Join(args, "|")
+	for _, want := range []string{"--cookies|/secrets/youtube cookies.txt", "--extractor-args|youtubepot-bgutilhttp:base_url=http://pot-provider:4416", "--extractor-args|youtube:player_client=mweb,tv,web_safari"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("arguments %q missing %q", joined, want)
+		}
+	}
+}
+
+type fakePotClient struct{}
+
+func (fakePotClient) Tokens(_ context.Context, id string) (potter.Tokens, error) {
+	return potter.Tokens{Player: "player-" + id, GVS: "stream-token", VisitorData: "visitor", ClientVersion: "2.20261201.00.00"}, nil
+}
+func (fakePotClient) Close() error { return nil }
+
+func TestAutomaticPoTokenPlayerAndStream(t *testing.T) {
+	c := config.Default()
+	s := New(c)
+	_ = s.potClient.Close()
+	s.potClient = fakePotClient{}
+	t.Cleanup(s.Close)
+	s.HTTP.Transport = bilibiliTestTransport(func(r *http.Request) (*http.Response, error) {
+		if r.Header.Get("X-Goog-Visitor-Id") != "visitor" || r.Header.Get("User-Agent") != potter.UserAgent {
+			t.Fatal("incorrect MWEB identity")
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		token := body["serviceIntegrityDimensions"].(map[string]any)["poToken"]
+		if token != "player-dQw4w9WgXcQ" {
+			t.Fatalf("player token %v", token)
+		}
+		w := httptest.NewRecorder()
+		_, _ = io.WriteString(w, `{"playabilityStatus":{"status":"OK"},"streamingData":{"formats":[{"url":"https://media.example/audio?x=1","mimeType":"audio/mp4"}]}}`)
+		res := w.Result()
+		res.Request = r
+		return res, nil
+	})
+	raw, headers, err := s.itAutoPoMediaURL(t.Context(), "dQw4w9WgXcQ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Query().Get("pot") != "stream-token" || headers["User-Agent"] != potter.UserAgent {
+		t.Fatalf("incorrect stream token or identity: %v", err)
 	}
 }

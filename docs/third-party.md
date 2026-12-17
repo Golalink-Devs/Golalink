@@ -10,6 +10,7 @@ from each module's own LICENSE file.
 
 | Component | Version | Used for | Licence |
 |---|---|---|---|
+| github.com/G74v3Dw31137/potter | v0.1.0 | In-process YouTube PO token generation; embeds BgUtils and LinkeDOM | MIT; see [upstream notices](https://github.com/G74v3Dw31137/potter/blob/v0.1.0/THIRD_PARTY.md) |
 | github.com/disgoorg/disgo | v0.19.6 | Discord voice gateway and UDP transport | Apache-2.0 |
 | github.com/disgoorg/godave | v0.2.0 | DAVE interfaces | Apache-2.0 |
 | github.com/disgoorg/snowflake/v2 | v2.0.3 | Discord IDs | Apache-2.0 |

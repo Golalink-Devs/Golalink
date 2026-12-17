@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/G74v3Dw31137/potter"
+
 	"golalink/internal/netguard"
 	"golalink/internal/protocol"
 )
@@ -185,8 +187,12 @@ func (s *Service) itCallHost(ctx context.Context, base string, c itClient, versi
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", c.UserAgent)
 	req.Header.Set("Accept-Language", "en-US,en;q=0.9")
-	if v := s.Config.YoutubeVisitorData; v != "" {
-		req.Header.Set("X-Goog-Visitor-Id", v)
+	if ctxMap, ok := body["context"].(map[string]any); ok {
+		if client, ok := ctxMap["client"].(map[string]any); ok {
+			if v, ok := client["visitorData"].(string); ok && v != "" {
+				req.Header.Set("X-Goog-Visitor-Id", v)
+			}
+		}
 	}
 	resp, err := s.HTTP.Do(req)
 	if err != nil {
@@ -496,9 +502,51 @@ func (s *Service) itMediaURL(ctx context.Context, videoID string) (string, map[s
 func (s *Service) itMediaURLFrom(ctx context.Context, videoID string, first int) (string, map[string]string, int, error) {
 	_, f, next, err := s.itPlayerResolveFrom(ctx, videoID, first)
 	if err != nil {
+		if s.Config.YoutubeAutoPoToken && s.Config.YoutubePoToken == "" && s.potClient != nil && ctx.Err() == nil {
+			raw, headers, tokenErr := s.itAutoPoMediaURL(ctx, videoID)
+			if tokenErr == nil {
+				return raw, headers, next, nil
+			}
+			return "", nil, next, fmt.Errorf("%v; automatic PO token playback failed: %w", err, tokenErr)
+		}
 		return "", nil, next, err
 	}
 	return s.itWithPoToken(f.URL), nil, next, nil
+}
+
+// itAutoPoMediaURL uses one MWEB session for token generation, player and media.
+func (s *Service) itAutoPoMediaURL(ctx context.Context, videoID string) (string, map[string]string, error) {
+	proof, err := s.potClient.Tokens(ctx, videoID)
+	if err != nil {
+		return "", nil, err
+	}
+	c := itClient{Name: "MWEB", Version: proof.ClientVersion, UserAgent: potter.UserAgent}
+	identity := s.itContext(c, c.Version)
+	identity["client"].(map[string]any)["visitorData"] = proof.VisitorData
+	body := map[string]any{"context": identity, "videoId": videoID, "contentCheckOk": true, "racyCheckOk": true, "serviceIntegrityDimensions": map[string]any{"poToken": proof.Player}}
+	b, err := s.itCall(ctx, c, c.Version, "player", body)
+	if err != nil {
+		return "", nil, err
+	}
+	var player itPlayer
+	if err := json.Unmarshal(b, &player); err != nil {
+		return "", nil, err
+	}
+	if player.PlayabilityStatus.Status != "OK" {
+		return "", nil, fmt.Errorf("MWEB: youtube reported %s %s", player.PlayabilityStatus.Status, strings.TrimSpace(player.PlayabilityStatus.Reason))
+	}
+	format, ok := pickFormat(player)
+	if !ok {
+		return "", nil, errors.New("MWEB: no directly playable audio format")
+	}
+	u, err := url.Parse(format.URL)
+	if err != nil {
+		return "", nil, err
+	}
+	q := u.Query()
+	q.Set("pot", proof.GVS)
+	u.RawQuery = q.Encode()
+	return u.String(), map[string]string{"User-Agent": potter.UserAgent}, nil
 }
 
 func itPlayerMedia(p itPlayer) ytMedia {

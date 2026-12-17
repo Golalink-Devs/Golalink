@@ -36,6 +36,15 @@ func (s *Service) ytdlpArgs() []string {
 	if _, err := exec.LookPath("node"); err == nil {
 		args = append(args, "--js-runtimes", "node")
 	}
+	if s.Config.YoutubeCookies != "" {
+		args = append(args, "--cookies", s.Config.YoutubeCookies)
+	}
+	if provider := s.Config.YoutubePoTokenProvider; provider != "" {
+		args = append(args, "--extractor-args", "youtubepot-bgutilhttp:base_url="+provider)
+		if s.Config.YoutubePoToken == "" {
+			args = append(args, "--extractor-args", "youtube:player_client=mweb,tv,web_safari")
+		}
+	}
 	if arg := s.ytdlpPoTokenArg(); arg != "" {
 		args = append(args, "--extractor-args", arg)
 	}
