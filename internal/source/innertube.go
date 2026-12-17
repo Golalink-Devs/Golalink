@@ -514,16 +514,55 @@ func (s *Service) itMediaURLFrom(ctx context.Context, videoID string, first int)
 	return s.itWithPoToken(f.URL), nil, next, nil
 }
 
+// YouTube embeds the player signature timestamp in its mobile watch page.
+var itSTS = regexp.MustCompile(`"STS"\s*:\s*(\d{5,8})`)
+
+func (s *Service) itPlayerTimestamp(ctx context.Context, videoID string) (int, error) {
+	if !youtubeID.MatchString(videoID) {
+		return 0, errors.New("invalid YouTube video ID")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://m.youtube.com/watch?v="+videoID, nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("User-Agent", potter.UserAgent)
+	resp, err := s.HTTP.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("fetch YouTube watch page: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("fetch YouTube watch page: HTTP %d", resp.StatusCode)
+	}
+	page, err := io.ReadAll(io.LimitReader(resp.Body, itMaxBody))
+	if err != nil {
+		return 0, err
+	}
+	match := itSTS.FindSubmatch(page)
+	if len(match) != 2 {
+		return 0, errors.New("YouTube watch page did not contain a player signature timestamp")
+	}
+	sts, err := strconv.Atoi(string(match[1]))
+	if err != nil {
+		return 0, err
+	}
+	return sts, nil
+}
+
 // itAutoPoMediaURL uses one MWEB session for token generation, player and media.
 func (s *Service) itAutoPoMediaURL(ctx context.Context, videoID string) (string, map[string]string, error) {
 	proof, err := s.potClient.Tokens(ctx, videoID)
 	if err != nil {
 		return "", nil, err
 	}
+	sts, err := s.itPlayerTimestamp(ctx, videoID)
+	if err != nil {
+		return "", nil, err
+	}
 	c := itClient{Name: "MWEB", Version: proof.ClientVersion, UserAgent: potter.UserAgent}
 	identity := s.itContext(c, c.Version)
 	identity["client"].(map[string]any)["visitorData"] = proof.VisitorData
-	body := map[string]any{"context": identity, "videoId": videoID, "contentCheckOk": true, "racyCheckOk": true, "serviceIntegrityDimensions": map[string]any{"poToken": proof.Player}}
+	body := map[string]any{"context": identity, "videoId": videoID, "contentCheckOk": true, "racyCheckOk": true, "serviceIntegrityDimensions": map[string]any{"poToken": proof.Player}, "playbackContext": map[string]any{"contentPlaybackContext": map[string]any{"html5Preference": "HTML5_PREF_WANTS", "signatureTimestamp": sts}}}
 	b, err := s.itCall(ctx, c, c.Version, "player", body)
 	if err != nil {
 		return "", nil, err

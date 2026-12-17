@@ -126,12 +126,23 @@ func TestAutomaticPoTokenPlayerAndStream(t *testing.T) {
 	s.potClient = fakePotClient{}
 	t.Cleanup(s.Close)
 	s.HTTP.Transport = bilibiliTestTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/watch" {
+			w := httptest.NewRecorder()
+			_, _ = io.WriteString(w, `{"STS":20802001}`)
+			res := w.Result()
+			res.Request = r
+			return res, nil
+		}
 		if r.Header.Get("X-Goog-Visitor-Id") != "visitor" || r.Header.Get("User-Agent") != potter.UserAgent {
 			t.Fatal("incorrect MWEB identity")
 		}
 		var body map[string]any
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Fatal(err)
+		}
+		playback := body["playbackContext"].(map[string]any)["contentPlaybackContext"].(map[string]any)
+		if playback["signatureTimestamp"] != float64(20802001) {
+			t.Fatal("missing signature timestamp")
 		}
 		token := body["serviceIntegrityDimensions"].(map[string]any)["poToken"]
 		if token != "player-dQw4w9WgXcQ" {
