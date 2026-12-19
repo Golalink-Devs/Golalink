@@ -3,8 +3,10 @@ package webhook
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -382,6 +384,13 @@ func TestEventTitleAndColor(t *testing.T) {
 		{kind: "WebSocketClosedEvent", title: "Voice WebSocket Closed", color: colorDefault},
 		{kind: "BotConnectEvent", title: "Bot Joined Voice", color: colorStart},
 		{kind: "BotDisconnectEvent", title: "Bot Left Voice", color: colorEnd},
+		{kind: SessionConnectType, title: "Bot Connected", color: colorStart},
+		{kind: SessionResumeType, title: "Bot Reconnected", color: colorStart},
+		{kind: SessionDisconnectType, title: "Bot Disconnected", color: colorEnd},
+		{kind: SessionCloseType, title: "Session Closed", color: colorEnd},
+		{kind: AdminDisconnectType, title: "Bot Disconnected by Admin", color: colorFault},
+		{kind: AdminSuspendType, title: "Bot Suspended", color: colorFault},
+		{kind: AdminUnsuspendType, title: "Bot Suspension Lifted", color: colorStart},
 		{kind: "", title: "Golalink Event", color: colorDefault},
 		{kind: "SomeCustomEvent", title: "SomeCustomEvent", color: colorDefault},
 	}
@@ -538,5 +547,113 @@ func TestSendWithoutWebhookDoesNothing(t *testing.T) {
 	// Enable without a URL is still unconfigured.
 	if client := New(config.Webhook{Enable: true, URL: "   "}, nil); client != nil {
 		t.Fatal("a blank webhook URL produced a client")
+	}
+}
+
+// TestDiscordPayloadNodeEvents pins the embeds for session and admin events:
+// they name the bot, never a session id, and turn durations into readable text.
+func TestDiscordPayloadNodeEvents(t *testing.T) {
+	t.Run("disconnect awaiting resume", func(t *testing.T) {
+		emb := embed(t, discordPayload(event(t, `{
+			"type": "SessionDisconnectEvent", "userId": "111", "client": "bot/1.0",
+			"players": 2, "resumable": true, "timeoutSeconds": 90
+		}`)))
+		checkEnvelope(t, emb, "Bot Disconnected", colorEnd)
+		for name, want := range map[string]string{
+			"Bot": "111", "Client": "bot/1.0", "Players": "2", "Resumable": "true", "Resume timeout": "1:30",
+		} {
+			if got := field(t, emb, name); got != want {
+				t.Fatalf("%s is %q, want %q", name, got, want)
+			}
+		}
+	})
+	t.Run("resume", func(t *testing.T) {
+		emb := embed(t, discordPayload(event(t, `{"type": "SessionResumeEvent", "userId": "111", "players": 0, "downtimeMs": 4200}`)))
+		checkEnvelope(t, emb, "Bot Reconnected", colorStart)
+		if got := field(t, emb, "Downtime"); got != "0:04" {
+			t.Fatalf("downtime is %q", got)
+		}
+	})
+	t.Run("suspend until lifted", func(t *testing.T) {
+		emb := embed(t, discordPayload(event(t, `{
+			"type": "AdminSuspendEvent", "userId": "111", "reason": "abuse",
+			"until": null, "createdAt": 1, "disconnectedSessions": 1
+		}`)))
+		checkEnvelope(t, emb, "Bot Suspended", colorFault)
+		for name, want := range map[string]string{
+			"Bot": "111", "Reason": "abuse", "Until": "lifted by an admin", "Sessions closed": "1",
+		} {
+			if got := field(t, emb, name); got != want {
+				t.Fatalf("%s is %q, want %q", name, got, want)
+			}
+		}
+	})
+	t.Run("suspend with expiry", func(t *testing.T) {
+		emb := embed(t, discordPayload(event(t, `{"type": "AdminSuspendEvent", "userId": "111", "until": 1700000000000}`)))
+		if got := field(t, emb, "Until"); got != "<t:1700000000:F>" {
+			t.Fatalf("until is %q", got)
+		}
+	})
+	t.Run("no session id", func(t *testing.T) {
+		emb := embed(t, discordPayload(event(t, `{"type": "SessionConnectEvent", "userId": "111", "sessionId": "secret"}`)))
+		for _, f := range emb["fields"].([]protocol.Object) {
+			if strings.Contains(f["value"].(string), "secret") {
+				t.Fatalf("the session id reached the embed: %v", f)
+			}
+		}
+	})
+}
+
+// TestRateLimitIsRetried checks that a 429 is waited out instead of stopping
+// the node, and that the event is then delivered.
+func TestRateLimitIsRetried(t *testing.T) {
+	var requests atomic.Int32
+	delivered := make(chan string, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) == 1 {
+			w.Header().Set("Retry-After", "0.05")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		delivered <- string(body)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	client := New(config.Webhook{Enable: true, URL: srv.URL}, nil)
+	if err := client.Send(protocol.Object{"type": SessionConnectType, "userId": "111"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case body := <-delivered:
+		if !strings.Contains(body, `"userId":"111"`) {
+			t.Fatalf("delivered %s", body)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the event was not delivered after the rate limit")
+	}
+	if n := requests.Load(); n != 2 {
+		t.Fatalf("%d requests, want 2", n)
+	}
+}
+
+func TestRetryAfter(t *testing.T) {
+	for _, c := range []struct {
+		header, body string
+		want         time.Duration
+	}{
+		{"2", "", 2 * time.Second},
+		{"0.5", "", 500 * time.Millisecond},
+		{"", `{"retry_after": 1.25}`, 1250 * time.Millisecond},
+		{"", "", time.Second},
+		{"3600", "", maxRetryAfter},
+	} {
+		resp := &http.Response{Header: http.Header{}}
+		if c.header != "" {
+			resp.Header.Set("Retry-After", c.header)
+		}
+		if got := retryAfter(resp, []byte(c.body)); got != c.want {
+			t.Errorf("Retry-After %q body %q: %v, want %v", c.header, c.body, got, c.want)
+		}
 	}
 }

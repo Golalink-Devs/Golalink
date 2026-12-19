@@ -10,10 +10,12 @@ import (
 	"github.com/gorilla/websocket"
 	"golalink/internal/player"
 	"golalink/internal/protocol"
+	"golalink/internal/webhook"
 )
 
 type session struct {
 	id, user          string
+	client            string // Client-Name the session was opened with
 	mu                sync.Mutex
 	players           map[string]*player.Player
 	resuming          bool
@@ -69,6 +71,13 @@ func (s *session) emit(v any) {
 				"sessionId", s.id,
 				"buffer", cap(s.events),
 			)
+			// emit runs under the player's lock, so the session lock is not
+			// taken here to count players.
+			s.server.notify(webhook.SessionCloseType, protocol.Object{
+				"userId": s.user,
+				"client": s.client,
+				"reason": "client not reading events",
+			})
 			go s.server.remove(s.id)
 		})
 	}

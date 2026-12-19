@@ -40,7 +40,10 @@ type Player struct {
 	voiceGeneration uint64
 	// voiceUp records that a join has been announced and no leave has been
 	// announced for it yet, so a dead connection is reported once.
-	voiceUp    bool
+	voiceUp bool
+	// voiceSeen records that this player has been in a voice channel before, so
+	// a later join is announced as a reconnect rather than a first join.
+	voiceSeen  bool
 	cancel     context.CancelFunc
 	generation uint64
 	notify     chan struct{}
@@ -292,8 +295,13 @@ func (p *Player) connect(ctx context.Context, v protocol.VoiceState, gen uint64)
 	// actually in the channel, which is what a listener wants to know; a
 	// connection that died while it was being opened never gets announced.
 	if conn.Connected() {
+		reason := ""
+		if p.voiceSeen {
+			reason = "reconnected"
+		}
 		p.voiceUp = true
-		p.eventLocked("BotConnectEvent", botVoiceFields(v.ChannelID, ""))
+		p.voiceSeen = true
+		p.eventLocked("BotConnectEvent", botVoiceFields(v.ChannelID, reason))
 	}
 	p.startLocked()
 }

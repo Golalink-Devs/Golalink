@@ -373,7 +373,9 @@ func TestVoiceReplacementReportsPreviousChannel(t *testing.T) {
 	if replaced["channelId"] != channelA {
 		t.Fatalf("disconnect channel = %v, want the channel being left %s", replaced["channelId"], channelA)
 	}
-	h.waitEvent(t, "BotConnectEvent")
+	if joined := h.waitEvent(t, "BotConnectEvent"); joined["reason"] != "reconnected" {
+		t.Fatalf("join after a replaced connection has reason %v, want reconnected", joined["reason"])
+	}
 
 	if !first.isClosed() {
 		t.Fatal("the old connection was not closed")

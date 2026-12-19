@@ -519,6 +519,8 @@ func (s *Server) websocket(w http.ResponseWriter, r *http.Request) {
 	}
 	var v *session
 	resumed := false
+	var downtime time.Duration
+	client := r.Header.Get("Client-Name")
 	if id := r.Header.Get("Session-Id"); id != "" {
 		v = s.sessions[id]
 		if v != nil {
@@ -535,7 +537,8 @@ func (s *Server) websocket(w http.ResponseWriter, r *http.Request) {
 				s.fail(w, r, 409, "session already connected")
 				return
 			}
-			resumed = v.resuming && !v.closed && time.Since(v.disconnected) < time.Duration(v.timeout)*time.Second
+			downtime = time.Since(v.disconnected)
+			resumed = v.resuming && !v.closed && downtime < time.Duration(v.timeout)*time.Second
 			if resumed {
 				v.attaching = true
 			}
@@ -558,7 +561,7 @@ func (s *Server) websocket(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		id := hex.EncodeToString(b[:])
-		v = &session{id: id, user: user, timeout: 60, attaching: true, players: map[string]*player.Player{}, events: make(chan []byte, s.config.EventBuffer), done: make(chan struct{}), server: s}
+		v = &session{id: id, user: user, client: client, timeout: 60, attaching: true, players: map[string]*player.Player{}, events: make(chan []byte, s.config.EventBuffer), done: make(chan struct{}), server: s}
 		s.sessions[id] = v
 	}
 	sessionCount := len(s.sessions)
@@ -602,8 +605,15 @@ func (s *Server) websocket(w http.ResponseWriter, r *http.Request) {
 	defer func() { c.Close(); s.detach(v, c) }()
 	if resumed {
 		s.deps.Logger.Info("session resumed", "sessionId", v.id, "userId", user, "players", playerCount)
+		s.notify(webhook.SessionResumeType, protocol.Object{
+			"userId":     user,
+			"client":     client,
+			"players":    playerCount,
+			"downtimeMs": downtime.Milliseconds(),
+		})
 	} else {
-		s.deps.Logger.Info("session created", "sessionId", v.id, "userId", user, "client", r.Header.Get("Client-Name"), "sessions", sessionCount)
+		s.deps.Logger.Info("session created", "sessionId", v.id, "userId", user, "client", client, "sessions", sessionCount)
+		s.notify(webhook.SessionConnectType, protocol.Object{"userId": user, "client": client})
 	}
 	c.SetReadLimit(4096)
 	_ = c.SetReadDeadline(time.Now().Add(60 * time.Second))
@@ -638,6 +648,11 @@ func (s *Server) detach(v *session, c *websocket.Conn) {
 	keep := v.resuming && timeout > 0
 	players := len(v.players)
 	v.mu.Unlock()
+	event := protocol.Object{"userId": v.user, "client": v.client, "players": players, "resumable": keep}
+	if keep {
+		event["timeoutSeconds"] = timeout
+	}
+	s.notify(webhook.SessionDisconnectType, event)
 	if keep {
 		s.deps.Logger.Info("session disconnected, awaiting resume",
 			"sessionId", v.id,
@@ -696,6 +711,11 @@ func (s *Server) reap() {
 					"timeoutSeconds", timeout,
 					"players", players,
 				)
+				reason := "expired"
+				if resumable {
+					reason = "resume timeout expired"
+				}
+				s.notify(webhook.SessionCloseType, protocol.Object{"userId": v.user, "client": v.client, "players": players, "reason": reason})
 				v.destroy()
 			}
 		}
@@ -737,6 +757,18 @@ func (s *Server) stats() protocol.Object {
 	runtime.ReadMemStats(&mem)
 	systemLoad, processLoad, _ := s.cpu.Values()
 	return protocol.Object{"players": s.playerCount.Load(), "playingPlayers": playing, "uptime": time.Since(s.started).Milliseconds(), "memory": protocol.Object{"free": mem.HeapIdle, "used": mem.HeapAlloc, "allocated": mem.Sys, "reservable": mem.HeapSys}, "cpu": protocol.Object{"cores": runtime.NumCPU(), "systemLoad": systemLoad, "lavalinkLoad": processLoad}}
+}
+
+// notify posts a node event to the webhook. Node events describe sessions and
+// admin actions rather than a player, and are not part of the Lavalink protocol,
+// so no client is sent them.
+func (s *Server) notify(kind string, fields protocol.Object) {
+	if s.deps.Webhook == nil {
+		return
+	}
+	fields["type"] = kind
+	fields["timestamp"] = time.Now().UnixMilli()
+	s.deps.Webhook.Send(fields)
 }
 
 // requestReport asks for a fresh report of every player. It never blocks, and a

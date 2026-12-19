@@ -40,6 +40,35 @@ const (
 	PlayerStateType = "PlayerStateUpdate"
 	// maxEmbedFields is the number of fields Discord renders in one embed.
 	maxEmbedFields = 25
+	// maxRateLimitRetries bounds how often one delivery waits out a 429. An
+	// endpoint that is still limiting after that is treated as failing.
+	maxRateLimitRetries = 5
+	// maxRetryAfter caps a single wait, so a hostile or broken Retry-After
+	// cannot stall the queue indefinitely.
+	maxRetryAfter = 30 * time.Second
+)
+
+// Node events describe the node rather than a player: bots opening, losing and
+// resuming their Lavalink sessions, and the admin API acting on them. They are
+// not part of the Lavalink protocol, so they are posted to the webhook only and
+// never sent to a client.
+const (
+	// SessionConnectType is a bot opening a new session.
+	SessionConnectType = "SessionConnectEvent"
+	// SessionResumeType is a bot reconnecting to a session it had resuming on.
+	SessionResumeType = "SessionResumeEvent"
+	// SessionDisconnectType is a bot's WebSocket closing. Its "resumable" field
+	// says whether the session waits for the bot or was closed with it.
+	SessionDisconnectType = "SessionDisconnectEvent"
+	// SessionCloseType is the node ending a session on its own: a resume window
+	// that ran out, or a client that stopped reading its events.
+	SessionCloseType = "SessionCloseEvent"
+	// AdminDisconnectType is the admin API closing every session of a bot.
+	AdminDisconnectType = "AdminDisconnectEvent"
+	// AdminSuspendType is the admin API suspending a bot.
+	AdminSuspendType = "AdminSuspendEvent"
+	// AdminUnsuspendType is the admin API lifting a suspension.
+	AdminUnsuspendType = "AdminUnsuspendEvent"
 )
 
 // Client posts events to a single URL.
@@ -95,11 +124,52 @@ func (c *Client) Send(v any) error {
 
 func (c *Client) run() {
 	for body := range c.events {
-		if err := c.post(body); err != nil {
+		if err := c.deliver(body); err != nil {
 			c.fatal("webhook delivery failed", err)
 			return
 		}
 	}
+}
+
+// rateLimited is an endpoint answering 429. The event was not refused, only
+// deferred, so it is retried after the wait the endpoint asked for.
+type rateLimited struct{ wait time.Duration }
+
+func (e rateLimited) Error() string {
+	return fmt.Sprintf("webhook rate limited; retry after %s", e.wait)
+}
+
+// deliver posts one event, waiting out rate limits. Discord limits a webhook to
+// a few messages a second, which a burst of node events can exceed; that is not
+// a broken endpoint and must not stop the node.
+func (c *Client) deliver(body []byte) error {
+	for attempt := 0; ; attempt++ {
+		err := c.post(body)
+		var limited rateLimited
+		if !errors.As(err, &limited) || attempt >= maxRateLimitRetries {
+			return err
+		}
+		c.logger.Warn("webhook rate limited; waiting", "url", c.url, "retryAfter", limited.wait)
+		time.Sleep(limited.wait)
+	}
+}
+
+// retryAfter reads how long a 429 asks the caller to wait. Discord sends the
+// Retry-After header in seconds, and the same value, possibly fractional, as
+// retry_after in the body.
+func retryAfter(resp *http.Response, body []byte) time.Duration {
+	wait := time.Second
+	if v, err := strconv.ParseFloat(strings.TrimSpace(resp.Header.Get("Retry-After")), 64); err == nil && v > 0 {
+		wait = time.Duration(v * float64(time.Second))
+	} else {
+		var payload struct {
+			RetryAfter float64 `json:"retry_after"`
+		}
+		if json.Unmarshal(body, &payload) == nil && payload.RetryAfter > 0 {
+			wait = time.Duration(payload.RetryAfter * float64(time.Second))
+		}
+	}
+	return min(wait, maxRetryAfter)
 }
 
 // post delivers one event. A Discord endpoint gets an embed built from the
@@ -127,7 +197,10 @@ func (c *Client) post(body []byte) error {
 		return err
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return rateLimited{wait: retryAfter(resp, answer)}
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("webhook answered %s", resp.Status)
 	}
@@ -209,6 +282,26 @@ func discordPayload(event protocol.Object) protocol.Object {
 		add("Guild", event["guildId"])
 		add("Channel", event["channelId"])
 	}
+	// Node events name the bot rather than a guild: the bot's user id is
+	// public, and it is what the admin API acts on. The session id is left
+	// out, because it is half of what controls the session.
+	add("Bot", event["userId"])
+	add("Client", event["client"])
+	add("Players", event["players"])
+	add("Resumable", event["resumable"])
+	if timeout, ok := number(event["timeoutSeconds"]); ok && timeout > 0 {
+		add("Resume timeout", formatDuration(time.Duration(timeout)*time.Second))
+	}
+	if downtime, ok := number(event["downtimeMs"]); ok {
+		add("Downtime", formatDuration(time.Duration(downtime)*time.Millisecond))
+	}
+	if until, ok := number(event["until"]); ok && until > 0 {
+		// Discord renders <t:unix:F> in the reader's own time zone.
+		add("Until", fmt.Sprintf("<t:%d:F>", int64(until)/1000))
+	} else if kind == AdminSuspendType {
+		add("Until", "lifted by an admin")
+	}
+	add("Sessions closed", event["disconnectedSessions"])
 	add("Reason", event["reason"])
 	add("Code", event["code"])
 	add("By remote", event["byRemote"])
@@ -361,6 +454,20 @@ func eventTitle(kind string) string {
 		return "Bot Joined Voice"
 	case "BotDisconnectEvent":
 		return "Bot Left Voice"
+	case SessionConnectType:
+		return "Bot Connected"
+	case SessionResumeType:
+		return "Bot Reconnected"
+	case SessionDisconnectType:
+		return "Bot Disconnected"
+	case SessionCloseType:
+		return "Session Closed"
+	case AdminDisconnectType:
+		return "Bot Disconnected by Admin"
+	case AdminSuspendType:
+		return "Bot Suspended"
+	case AdminUnsuspendType:
+		return "Bot Suspension Lifted"
 	case "":
 		return "Golalink Event"
 	default:
@@ -371,11 +478,11 @@ func eventTitle(kind string) string {
 // eventColor picks the embed accent for an event.
 func eventColor(kind string) int {
 	switch kind {
-	case "TrackStartEvent", "BotConnectEvent":
+	case "TrackStartEvent", "BotConnectEvent", SessionConnectType, SessionResumeType, AdminUnsuspendType:
 		return colorStart
-	case "TrackEndEvent", "BotDisconnectEvent":
+	case "TrackEndEvent", "BotDisconnectEvent", SessionDisconnectType, SessionCloseType:
 		return colorEnd
-	case "TrackExceptionEvent", "TrackStuckEvent":
+	case "TrackExceptionEvent", "TrackStuckEvent", AdminDisconnectType, AdminSuspendType:
 		return colorFault
 	default:
 		return colorDefault

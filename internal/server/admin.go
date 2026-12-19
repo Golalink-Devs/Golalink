@@ -11,6 +11,7 @@ import (
 
 	"golalink/internal/protocol"
 	"golalink/internal/voice"
+	"golalink/internal/webhook"
 
 	"github.com/gorilla/websocket"
 )
@@ -163,6 +164,7 @@ func (s *Server) adminDisconnectBot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n := s.disconnectUser(user, closeAdminDisconnect, "disconnected by admin")
+	s.notify(webhook.AdminDisconnectType, protocol.Object{"userId": user, "disconnectedSessions": n})
 	if n != 0 {
 		s.json(w, http.StatusOK, protocol.Object{"userId": user, "disconnectedSessions": n})
 	}
@@ -241,6 +243,9 @@ func (s *Server) adminSuspend(w http.ResponseWriter, r *http.Request) {
 	s.deps.Logger.Warn("bot suspended", "userId", user, "reason", body.Reason, "durationSeconds", body.DurationSeconds, "disconnectedSessions", n)
 	out := v.object(user)
 	out["disconnectedSessions"] = n
+	event := v.object(user)
+	event["disconnectedSessions"] = n
+	s.notify(webhook.AdminSuspendType, event)
 	s.json(w, http.StatusOK, out)
 }
 
@@ -255,5 +260,6 @@ func (s *Server) adminUnsuspend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.deps.Logger.Info("bot suspension lifted", "userId", user)
+	s.notify(webhook.AdminUnsuspendType, protocol.Object{"userId": user})
 	w.WriteHeader(http.StatusNoContent)
 }

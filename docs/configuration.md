@@ -379,8 +379,32 @@ A `BotDisconnectEvent` carries the `channelId` the bot left and a `reason` of
 `byRemote`), `replaced` (the bot was moved to another channel or given a new
 voice state) or `destroyed` (the player was destroyed, including when the client
 disconnects). The voice token, the voice session and the voice endpoint are
-never included, and a connection that never came up reports nothing. Both events
-reach the owning client as well, like every other event.
+never included, and a connection that never came up reports nothing. A
+`BotConnectEvent` has a `reason` of `reconnected` when the player had been in a
+voice channel before, so a move or a rejoin after a dropped connection reads as a
+reconnect rather than a first join. Both events reach the owning client as well,
+like every other event.
+
+### Node events
+
+Bots opening and losing their Lavalink session, and the admin API acting on
+them, are posted as node events. They are not part of the Lavalink protocol, so
+they go to the webhook only and no client ever receives them. Each carries
+`type`, `timestamp` and the bot's `userId`; the session id is never included.
+
+| Event | When | Extra fields |
+|---|---|---|
+| `SessionConnectEvent` | A bot opens a new session | `client` |
+| `SessionResumeEvent` | A bot reconnects to a session it kept resuming | `client`, `players`, `downtimeMs` |
+| `SessionDisconnectEvent` | A bot's WebSocket closes | `client`, `players`, `resumable`, and `timeoutSeconds` while resumable |
+| `SessionCloseEvent` | The node ends a session itself | `client`, `players`, `reason`: `resume timeout expired`, `expired` or `client not reading events` |
+| `AdminDisconnectEvent` | `POST /v4/admin/bots/{userId}/disconnect` | `disconnectedSessions` |
+| `AdminSuspendEvent` | `PUT /v4/admin/suspensions/{userId}` | `reason`, `createdAt`, `until` (null until lifted), `disconnectedSessions` |
+| `AdminUnsuspendEvent` | `DELETE /v4/admin/suspensions/{userId}` | none |
+
+A `SessionDisconnectEvent` with `resumable: false` is the end of that session;
+no `SessionCloseEvent` follows. Sessions the admin API closes are reported by
+the admin event alone.
 
 A client only ever receives the `playerUpdate` of its own session. The webhook
 carries the whole node instead: `stateLatencySeconds` is how far apart two of
@@ -430,8 +454,11 @@ percentage, and `ping` is the latency to the voice server.
 Delivery runs on a single background worker so a slow endpoint never stalls
 playback. A delivery that fails, or an event that cannot be queued, is logged at
 `FATAL` and stops the node: a configured endpoint is treated as part of the
-deployment. Discord rate limits a webhook, so raise `stateLatencySeconds` when a
-node carries a lot of events, or set it to `0` and rely on events alone.
+deployment. A `429` is not a failure: the worker waits the `Retry-After` the
+endpoint asks for (at most 30 seconds a time, up to five times for one event)
+and sends again. Waiting holds up the queue, though, so raise
+`stateLatencySeconds` when a node carries a lot of events, or set it to `0` and
+rely on events alone.
 
 ## Security
 
