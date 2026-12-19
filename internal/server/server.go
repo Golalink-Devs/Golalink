@@ -73,6 +73,9 @@ type Server struct {
 	reportMu   sync.Mutex
 	lastReport time.Time
 	mux        *http.ServeMux
+	// suspensions holds the bots the admin API has barred, by user id.
+	suspendMu   sync.Mutex
+	suspensions map[string]suspension
 }
 
 func New(c config.Config, d Dependencies) (*Server, error) {
@@ -85,7 +88,7 @@ func New(c config.Config, d Dependencies) (*Server, error) {
 	if d.Logger == nil {
 		d.Logger = slog.Default()
 	}
-	s := &Server{config: c, deps: d, sessions: map[string]*session{}, done: make(chan struct{}), started: time.Now(), lyrics: d.Lyrics, mux: http.NewServeMux(), reports: make(chan struct{}, 1)}
+	s := &Server{config: c, deps: d, sessions: map[string]*session{}, done: make(chan struct{}), started: time.Now(), lyrics: d.Lyrics, mux: http.NewServeMux(), reports: make(chan struct{}, 1), suspensions: map[string]suspension{}}
 	s.routes()
 	s.wg.Add(1)
 	go s.reap()
@@ -254,6 +257,10 @@ func (s *Server) routes() {
 	register("POST /v4/routeplanner/free/{rest}", func(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusNotImplemented, "IP route planning is not enabled")
 	})
+
+	if s.config.AdminKey != "" {
+		s.adminRoutes()
+	}
 
 	register("GET /", func(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusNotFound, "route not found")
@@ -500,6 +507,10 @@ func (s *Server) websocket(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, 400, "User-Id and Client-Name (name/version) are required")
 		return
 	}
+	if _, barred := s.suspended(user); barred {
+		s.fail(w, r, 403, "bot is suspended")
+		return
+	}
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -576,7 +587,11 @@ func (s *Server) websocket(w http.ResponseWriter, r *http.Request) {
 	v.mu.Lock()
 	v.attaching = false
 	if v.closed {
+		code, reason := v.closeCode, v.closeReason
 		v.mu.Unlock()
+		if code != 0 {
+			_ = c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(code, reason), time.Now().Add(time.Second))
+		}
 		c.Close()
 		return
 	}

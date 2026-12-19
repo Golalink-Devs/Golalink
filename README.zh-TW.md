@@ -194,6 +194,22 @@ Authorization: your-node-password
 
 `/healthz` 和 `/version` 刻意不驗證，讓容器編排系統能探測行程。其餘一律需要節點密碼。
 
+## 管理 API
+
+設定 `adminKey`（或 `GOLALINK_ADMIN_KEY`）即可啟用 `/v4/admin` 路由。這些路由在
+`Authorization` 帶的是管理金鑰，不是節點密碼；未設定金鑰時一律回 404。管理金鑰不可與密碼相同。
+
+| 端點 | 用途 |
+|---|---|
+| `GET /v4/admin/bots` | 目前有連線的機器人（Discord 使用者 ID） |
+| `POST /v4/admin/bots/{userId}/disconnect` | 中斷該機器人所有連線並銷毀其播放器；之後仍可重連 |
+| `GET /v4/admin/suspensions` | 停權中的機器人 |
+| `PUT /v4/admin/suspensions/{userId}` | 停權並中斷該機器人；可選 body：`{"durationSeconds": 3600, "reason": "..."}` |
+| `DELETE /v4/admin/suspensions/{userId}` | 解除停權 |
+
+停權中的機器人連 WebSocket 會收到 403。未給 `durationSeconds` 的停權會持續到被解除；
+停權只存在記憶體中，重啟節點即清除。被中斷的連線以關閉碼 4000 關閉，被停權的則為 4003。
+
 ## 專案結構
 
 ```text
