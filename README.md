@@ -210,6 +210,25 @@ Two details trip people up. A search result cannot be used as a single track
 `/healthz` and `/version` are deliberately unauthenticated so a container
 orchestrator can probe the process. Everything else needs the node password.
 
+## Admin API
+
+Set `adminKey` (or `GOLALINK_ADMIN_KEY`) to enable the `/v4/admin` routes. They
+take the admin key in `Authorization`, not the node password, and answer 404
+while no key is set. The key must differ from the password.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /v4/admin/bots` | Bots (Discord user IDs) with open sessions |
+| `POST /v4/admin/bots/{userId}/disconnect` | Close every session of that bot and destroy its players; it may reconnect |
+| `GET /v4/admin/suspensions` | Suspended bots |
+| `PUT /v4/admin/suspensions/{userId}` | Suspend a bot and disconnect it; body optional: `{"durationSeconds": 3600, "reason": "..."}` |
+| `DELETE /v4/admin/suspensions/{userId}` | Lift a suspension |
+
+A suspended bot's WebSocket handshake is refused with 403. A suspension without
+`durationSeconds` lasts until it is lifted; suspensions are kept in memory and
+cleared by a restart. Disconnected sockets are closed with code 4000, suspended
+ones with 4003.
+
 ## Project layout
 
 ```text

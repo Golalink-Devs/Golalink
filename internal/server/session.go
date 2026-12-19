@@ -22,10 +22,14 @@ type session struct {
 	connected, closed bool
 	disconnected      time.Time
 	conn              *websocket.Conn
-	events            chan []byte
-	done              chan struct{}
-	failOnce          sync.Once
-	server            *Server
+	// closeCode and closeReason are the close frame sent when the admin API
+	// removes the session; a socket still finishing its handshake sends it too.
+	closeCode   int
+	closeReason string
+	events      chan []byte
+	done        chan struct{}
+	failOnce    sync.Once
+	server      *Server
 }
 
 func (s *session) emit(v any) {

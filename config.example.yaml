@@ -1,6 +1,7 @@
 # --- Node ---
 address: 127.0.0.1:2333                    # listen address
 password: ""                               # node password
+adminKey: ""                               # admin API key; empty disables /v4/admin
 
 # --- Media tools ---
 ffmpeg: ffmpeg                              # ffmpeg executable, a path, or none

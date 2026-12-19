@@ -21,6 +21,8 @@ import (
 type Config struct {
 	Address  string `json:"address" yaml:"address"`
 	Password string `json:"password" yaml:"password"`
+	// AdminKey unlocks the /v4/admin routes, which suspend and disconnect bots.
+	AdminKey string `json:"adminKey" yaml:"adminKey"`
 
 	FFmpeg string `json:"ffmpeg" yaml:"ffmpeg"`
 
@@ -229,6 +231,7 @@ func Load(path string) (Config, error) {
 	for key, dest := range map[string]*string{
 		"GOLALINK_ADDRESS":                     &c.Address,
 		"GOLALINK_PASSWORD":                    &c.Password,
+		"GOLALINK_ADMIN_KEY":                   &c.AdminKey,
 		"GOLALINK_FFMPEG":                      &c.FFmpeg,
 		"GOLALINK_TOOLS_DIRECTORY":             &c.ToolsDirectory,
 		"GOLALINK_LOG_LEVEL":                   &c.LogLevel,
@@ -285,6 +288,9 @@ func (c Config) Validate() error {
 	}
 	if c.Address == "" {
 		return errors.New("address is required")
+	}
+	if c.AdminKey != "" && c.AdminKey == c.Password {
+		return errors.New("adminKey must differ from password")
 	}
 	if c.AutoDownload && c.ToolsDirectory == "" {
 		return errors.New("toolsDirectory is required while autoDownload is on")

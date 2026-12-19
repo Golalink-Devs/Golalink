@@ -26,6 +26,7 @@ override the file.
 |---|---|---|
 | `address` | `127.0.0.1:2333` | Address the HTTP and WebSocket server binds to |
 | `password` | none | Node password; startup fails while it is empty |
+| `adminKey` | empty | Key for the `/v4/admin` routes; empty disables them, and it must differ from `password` |
 
 `/healthz` and `/version` are unauthenticated so a supervisor can probe the
 process. Every other endpoint, including the WebSocket and `/metrics`, requires
@@ -452,6 +453,7 @@ string to force the empty value.
 |---|---|
 | `GOLALINK_ADDRESS` | `address` |
 | `GOLALINK_PASSWORD` | `password` |
+| `GOLALINK_ADMIN_KEY` | `adminKey` |
 | `GOLALINK_FFMPEG` | `ffmpeg` |
 | `GOLALINK_TOOLS_DIRECTORY` | `toolsDirectory` |
 | `GOLALINK_LOG_LEVEL` | `logLevel` |
