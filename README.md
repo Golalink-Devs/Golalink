@@ -208,7 +208,7 @@ Two details trip people up. A search result cannot be used as a single track
 `/v4/metrics` serves the same metrics as `/metrics`.
 
 `/healthz` and `/version` are deliberately unauthenticated so a container
-orchestrator can probe the process. Everything else needs the node password.
+orchestrator can probe the process. Everything else needs the node password `/v4/info` and `/v4/stats` also accept the admin key.
 
 ## Admin API
 

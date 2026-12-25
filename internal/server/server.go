@@ -192,6 +192,10 @@ func (s *Server) routes() {
 	register := func(pattern string, handler http.HandlerFunc) {
 		s.mux.Handle(pattern, s.authorize(handler))
 	}
+	// Shared routes are read-only and take the node password or the admin key.
+	registerShared := func(pattern string, handler http.HandlerFunc) {
+		s.mux.Handle(pattern, s.authorizeShared(handler))
+	}
 	registerPublic := func(pattern string, handler http.HandlerFunc) {
 		s.mux.Handle(pattern, handler)
 	}
@@ -209,9 +213,9 @@ func (s *Server) routes() {
 		})
 	})
 
-	register("GET /v4/info", s.info)
+	registerShared("GET /v4/info", s.info)
 
-	register("GET /v4/stats", func(w http.ResponseWriter, r *http.Request) {
+	registerShared("GET /v4/stats", func(w http.ResponseWriter, r *http.Request) {
 		s.json(w, http.StatusOK, s.stats())
 	})
 

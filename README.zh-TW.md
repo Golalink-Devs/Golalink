@@ -192,7 +192,7 @@ Authorization: your-node-password
 
 `/v4/metrics` 跟 `/metrics` 提供同樣的指標。
 
-`/healthz` 和 `/version` 刻意不驗證，讓容器編排系統能探測行程。其餘一律需要節點密碼。
+`/healthz` 和 `/version` 刻意不驗證，讓容器編排系統能探測行程。其餘一律需要節點密碼 `/v4/info` 和 `/v4/stats` 也接受管理金鑰。
 
 ## 管理 API
 

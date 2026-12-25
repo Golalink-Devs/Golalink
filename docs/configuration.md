@@ -26,11 +26,11 @@ override the file.
 |---|---|---|
 | `address` | `127.0.0.1:2333` | Address the HTTP and WebSocket server binds to |
 | `password` | none | Node password; startup fails while it is empty |
-| `adminKey` | empty | Key for the `/v4/admin` routes; empty disables them, and it must differ from `password` |
+| `adminKey` | empty | Key for the `/v4/admin` routes, also accepted by `/v4/info` and `/v4/stats`; empty disables them, and it must differ from `password` |
 
 `/healthz` and `/version` are unauthenticated so a supervisor can probe the
 process. Every other endpoint, including the WebSocket and `/metrics`, requires
-the node password.
+the node password; `/v4/info` and `/v4/stats` also accept `adminKey`.
 
 ## Media tools
 

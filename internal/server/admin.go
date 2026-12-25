@@ -61,6 +61,19 @@ func (s *Server) authorizeAdmin(next http.Handler) http.Handler {
 	})
 }
 
+// authorizeShared accepts the admin key as well as the node password. An unset
+// admin key never matches, or a request without credentials would pass.
+func (s *Server) authorizeShared(next http.Handler) http.Handler {
+	node := s.authorize(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.config.AdminKey != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte(s.config.AdminKey)) == 1 {
+			next.ServeHTTP(w, r)
+			return
+		}
+		node.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) adminRoutes() {
 	register := func(pattern string, handler http.HandlerFunc) {
 		s.mux.Handle(pattern, s.authorizeAdmin(handler))
