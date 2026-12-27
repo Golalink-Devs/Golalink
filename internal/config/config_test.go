@@ -67,6 +67,8 @@ func TestDefault(t *testing.T) {
 		{"cacheEntries", c.CacheEntries, 1024},
 		{"loadTimeoutSeconds", c.LoadTimeoutSeconds, 30},
 		{"soundcloudClientIdTtlSeconds", c.SoundCloudClientIDTTLSecond, 21600},
+		{"appleMusicStorefront", c.AppleMusicStorefront, "US"},
+		{"appleMusicDeveloperToken", c.AppleMusicDeveloperToken, ""},
 	} {
 		if tc.got != tc.want {
 			t.Errorf("%s = %v, want %v", tc.field, tc.got, tc.want)
@@ -277,6 +279,26 @@ func TestBilibiliSESSDATAConfig(t *testing.T) {
 	}
 }
 
+func TestAppleMusicConfig(t *testing.T) {
+	isolateEnv(t)
+	path := writeConfig(t, "config.yaml", "password: secret\nappleMusicStorefront: tw\nappleMusicDeveloperToken: file.test.token\n")
+	c, err := Load(path)
+	if err != nil || c.AppleMusicStorefront != "tw" || c.AppleMusicDeveloperToken != "file.test.token" {
+		t.Fatalf("failed to load Apple Music settings from YAML: %v", err)
+	}
+	t.Setenv("GOLALINK_APPLE_MUSIC_STOREFRONT", "GB")
+	t.Setenv("GOLALINK_APPLE_MUSIC_DEVELOPER_TOKEN", "env.test.token")
+	c, err = Load(path)
+	if err != nil || c.AppleMusicStorefront != "GB" || c.AppleMusicDeveloperToken != "env.test.token" {
+		t.Fatalf("failed to override Apple Music settings from environment: %v", err)
+	}
+	t.Setenv("GOLALINK_APPLE_MUSIC_DEVELOPER_TOKEN", "")
+	c, err = Load(path)
+	if err != nil || c.AppleMusicDeveloperToken != "" {
+		t.Fatalf("failed to clear Apple Music developer token: %v", err)
+	}
+}
+
 func TestStringEnvironmentOverrides(t *testing.T) {
 	read := map[string]func(Config) string{
 		"GOLALINK_ADDRESS":                 func(c Config) string { return c.Address },
@@ -458,6 +480,10 @@ func TestValidate(t *testing.T) {
 			c.SpotifyClientSecret = "secret"
 			c.SpotifyMarket = ""
 		}, "spotifyMarket is required"},
+		{"missing Apple Music storefront", func(c *Config) { c.AppleMusicStorefront = "" }, "appleMusicStorefront"},
+		{"invalid Apple Music storefront", func(c *Config) { c.AppleMusicStorefront = "1/" }, "appleMusicStorefront"},
+		{"Apple Music header instead of token", func(c *Config) { c.AppleMusicDeveloperToken = "Bearer example" }, "appleMusicDeveloperToken"},
+		{"newline in Apple Music token", func(c *Config) { c.AppleMusicDeveloperToken = "one\r\ntwo" }, "appleMusicDeveloperToken"},
 	}
 
 	for _, tc := range cases {

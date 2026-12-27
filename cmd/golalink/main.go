@@ -243,6 +243,6 @@ func sourceSummary(c config.Config) string {
 	if c.SpotifyRefreshToken != "" {
 		on = append(on, "spotify(user-token)")
 	}
-	on = append(on, "deezer", "bilibili(native)", "http")
+	on = append(on, "deezer", "applemusic", "bilibili(native)", "http")
 	return strings.Join(on, ",")
 }

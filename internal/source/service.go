@@ -42,6 +42,7 @@ type Service struct {
 	HTTP       *http.Client
 	Spotify    *Spotify
 	Deezer     *Deezer
+	AppleMusic *AppleMusic
 	SoundCloud *SoundCloud
 	bilibili   *bilibiliSource
 	potClient  poTokenClient
@@ -76,6 +77,7 @@ func New(c config.Config) *Service {
 		HTTP:       h,
 		Spotify:    &Spotify{client: h, clientID: c.SpotifyClientID, secret: c.SpotifyClientSecret, refreshToken: c.SpotifyRefreshToken, market: c.SpotifyMarket, baseURL: "https://api.spotify.com/v1", tokenURL: "https://accounts.spotify.com/api/token"},
 		Deezer:     &Deezer{client: h, baseURL: "https://api.deezer.com"},
+		AppleMusic: newAppleMusic(h, c),
 		SoundCloud: &SoundCloud{client: h, apiBaseURL: c.SoundCloudAPIEndpoint, webBaseURL: c.SoundCloudWebEndpoint, override: c.SoundCloudClientID, ttl: c.SoundCloudClientIDTTL()},
 		bilibili:   &bilibiliSource{client: h, sessdata: c.BilibiliSESSDATA},
 		ctx:        ctx,
@@ -229,6 +231,9 @@ func sourceKind(id string) string {
 	if strings.HasPrefix(id, "dzsearch:") || strings.HasPrefix(id, "dzisrc:") || strings.HasPrefix(id, "deezer:") {
 		return "deezer"
 	}
+	if strings.HasPrefix(id, "amsearch:") {
+		return "applemusic"
+	}
 	if strings.HasPrefix(id, "ytsearch:") || strings.HasPrefix(id, "ytmsearch:") || youtubeID.MatchString(id) {
 		return "youtube"
 	}
@@ -252,6 +257,9 @@ func sourceKind(id string) string {
 		}
 	}
 	if u.Scheme == "http" || u.Scheme == "https" {
+		if appleMusicHost(host) {
+			return "applemusic"
+		}
 		return "http"
 	}
 	return ""
@@ -262,6 +270,8 @@ func (s *Service) load(ctx context.Context, id string) (protocol.LoadResult, err
 		return s.Spotify.Load(ctx, id, s.Config.SearchResults, s.Config.MaxPlaylistTracks)
 	case "deezer":
 		return s.Deezer.Load(ctx, id, s.Config.SearchResults, s.Config.MaxPlaylistTracks)
+	case "applemusic":
+		return s.AppleMusic.Load(ctx, id, s.Config.SearchResults, s.Config.MaxPlaylistTracks)
 	case "youtube":
 		return s.loadYouTube(ctx, id)
 	case "soundcloud":
@@ -447,6 +457,13 @@ func (s *Service) loadHTTP(ctx context.Context, id string) (protocol.LoadResult,
 	return protocol.LoadResult{LoadType: "track", Data: t}, err
 }
 
+// These sources supply only metadata. Their audio comes from a YouTube match.
+var mirrorSources = map[string]string{
+	"spotify":    "Spotify",
+	"deezer":     "Deezer",
+	"applemusic": "Apple Music",
+}
+
 // Open resolves expiring stream URLs only when playback starts, never into track encodings.
 func (s *Service) Open(ctx context.Context, t *protocol.Track) (io.ReadCloser, error) {
 	if t.Info.SourceName == "http" {
@@ -459,13 +476,7 @@ func (s *Service) Open(ctx context.Context, t *protocol.Track) (io.ReadCloser, e
 		}
 		return body, nil
 	}
-	// Spotify and Deezer supply metadata only; the audio is mirrored from a
-	// YouTube search for the same title and artist.
-	if t.Info.SourceName == "spotify" || t.Info.SourceName == "deezer" {
-		name := "Spotify"
-		if t.Info.SourceName == "deezer" {
-			name = "Deezer"
-		}
+	if name, ok := mirrorSources[t.Info.SourceName]; ok {
 		r, err := s.Load(ctx, "ytsearch:"+t.Info.Author+" - "+t.Info.Title+" audio")
 		if err != nil {
 			return nil, err

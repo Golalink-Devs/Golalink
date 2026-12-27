@@ -1,8 +1,8 @@
 # Sources
 
 Golalink resolves a `loadtracks` identifier through the first source that claims
-it. YouTube, SoundCloud and Bilibili have native clients. Spotify
-and Deezer supply metadata only: the track is then matched to a YouTube source
+it. YouTube, SoundCloud and Bilibili have native clients. Spotify, Deezer
+and Apple Music supply metadata only: the track is then matched to a YouTube source
 and played from there.
 
 ## Identifiers
@@ -13,12 +13,14 @@ and played from there.
 | `ytmsearch:<query>` | YouTube Music search |
 | `scsearch:<query>` | SoundCloud search |
 | `spsearch:<query>` | Spotify search |
+| `amsearch:<query>` | Apple Music song search |
 | `sprec:<id>`, `spprev:<id>` | Spotify generated playlists |
 | `https://www.youtube.com/watch?v=<id>` | YouTube |
 | `https://soundcloud.com/...` | SoundCloud |
 | Bilibili `/video/` links, bare BV IDs, and `https://b23.tv/<code>` | Bilibili video |
 | `https://open.spotify.com/...` | Spotify |
 | `https://www.deezer.com/...` | Deezer |
+| `https://music.apple.com/<country>/...` | Apple Music song, album, playlist or artist |
 | any other `http(s)://` | Direct HTTP stream |
 
 `spsearch`, `sprec` and `spprev` exist; `sptrack:`, `spalbum:`, `spplaylist:` and
@@ -164,6 +166,38 @@ short links are not expanded either; use a full `deezer.com` URL.
 Nothing on Deezer is streamed or decrypted. Upstream LavaSrc requires an `arl`
 cookie and a master decryption key for that, and this project does not do it on
 purpose. Like Spotify, a Deezer item is matched to a YouTube source.
+
+## Apple Music
+
+The `applemusic` source reads metadata only. At playback, Golalink matches
+the title, artist and duration to a YouTube result, just as it does for Spotify.
+It never fetches Apple audio, even a preview, or handles Apple DRM.
+
+Use the following paths on `https://music.apple.com`. The two-letter storefront
+`{cc}` in a link always takes precedence over the search default.
+
+| Identifier | Result |
+|---|---|
+| `/{cc}/song/{slug}/{id}` or `/{cc}/song/{id}` | One track |
+| `/{cc}/album/{slug}/{id}?i={trackId}` | Only the selected song, not the whole album |
+| `/{cc}/album/{slug}/{id}` | Album tracks in order |
+| `/{cc}/artist/{slug}/{id}` | Artist's top tracks |
+| `/{cc}/playlist/{slug}/pl.…` | Catalog playlist; requires a developer token |
+| `amsearch:<query>` | Songs in `appleMusicStorefront` (default `US`) |
+
+Without credentials, Golalink uses the public iTunes Search and Lookup APIs.
+They return a single result set, not a paginated catalog. For an artist, the
+songs are those returned by iTunes in storefront order, which can differ from
+Apple Music's top songs. A playlist link fails with a configuration error.
+
+Set [`appleMusicDeveloperToken`](configuration.md#sources) to your own Apple
+Music API developer token to use the catalog for all lookups, including
+playlists and the artist's `top-songs` view. Golalink follows catalog pages
+only on the API origin. It skips music videos and other non-song entries.
+`searchResults` limits searches; `maxPlaylistTracks` limits albums, playlists
+and artist lists. These lists return `loadType: playlist`, with `pluginInfo.type`
+set to `album`, `playlist` or `artist` and `pluginInfo.truncated` reporting
+whether the list was cut short. Tracks report `playbackSource: youtube-search-match`.
 
 ## Direct HTTP streams
 

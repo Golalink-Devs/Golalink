@@ -14,7 +14,7 @@ client author is not surprised by them.
 | `/version`, `/v4/info`, `/v4/stats` | Implemented | `/version` reports the protocol version; the Golalink version appears under `info.golalink` |
 | `loadtracks`, `decodetrack`, `decodetracks` | Implemented | v4 load types preserved; a batch decodes up to 1000 tracks |
 | Track encoding | Implemented | Java modified UTF-8, v1 to v3 decoding, v3 encoding; the input encoding is preserved |
-| Track objects across nodes | Partial | Standard fields and source-specific extension bytes are read, but newly encoded HTTP and Spotify tracks are not guaranteed to play on another implementation |
+| Track objects across nodes | Partial | Standard fields and source-specific extension bytes are read, but newly encoded HTTP and metadata-only tracks are not guaranteed to play on another implementation |
 | Session resuming | Implemented | Requires the same bot ID, a disconnected session that has not timed out, and is held in memory only; a restart drops it |
 | Player REST | Implemented | `volume`, `pause`, `position`, `endTime`, `filters`, `voice`, `track`, `noReplace`, `userData` |
 | Deprecated track fields | Implemented | `encodedTrack` and `identifier` are accepted and are mutually exclusive with `track` |
@@ -91,7 +91,7 @@ information and keeps the response smaller.
 | Configuration | `application.yml` | `config.yaml`, and `config.yaml` still loads |
 | Log levels and format | `logback.xml` | `logLevel`, `logFormat`, `logColor`, `logDirectory` in the same file |
 | Failed requests | Whatever Logback is configured for | Always logged: 4xx at `warn`, 5xx at `error`, with method, path, status, size, source and duration |
-| `/v4/info` `sourceManagers` | The loaded source managers | Enabled sources, including `yt-dlp`, `deezer` and `bilibili` |
+| `/v4/info` `sourceManagers` | The loaded source managers | Enabled sources, including `yt-dlp`, `deezer`, `applemusic` and `bilibili` |
 
 ## Upstream limits
 
@@ -131,6 +131,13 @@ credentials: tracks, albums and playlists, including both playlist pagination
 shapes. Like Spotify, `dzsearch:` and `dzisrc:` need a Deezer account and are
 refused with an explanation rather than returning nothing. `link.deezer.com`
 short links are not expanded; use a full `deezer.com` URL.
+
+**Apple Music.** `applemusic` and `amsearch:` follow the LavaSrc naming
+convention. [Apple Music](sources.md#apple-music) supplies metadata only;
+playback uses a matching YouTube track. Without credentials, iTunes provides
+songs, albums, artist song lists and search. Its selection and ordering may
+differ from Apple Music. Catalog playlists require an Apple Music API developer
+token and return a load error if it is missing.
 
 **HTTP and containers.** A direct HTTP(S) source is read through Go's HTTP client
 with a check on every dial and redirect, and FFmpeg only ever reads from a pipe,
