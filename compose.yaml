@@ -20,6 +20,9 @@ services:
       SPOTIFY_CLIENT_SECRET: ${SPOTIFY_CLIENT_SECRET:-}
       SPOTIFY_REFRESH_TOKEN: ${SPOTIFY_REFRESH_TOKEN:-}
       SPOTIFY_MARKET: ${SPOTIFY_MARKET:-US}
+      # Apple Music metadata only (YouTube playback). Catalog playlists require a developer token.
+      GOLALINK_APPLE_MUSIC_DEVELOPER_TOKEN: ${GOLALINK_APPLE_MUSIC_DEVELOPER_TOKEN:-}
+      GOLALINK_APPLE_MUSIC_STOREFRONT: ${GOLALINK_APPLE_MUSIC_STOREFRONT:-US}
     volumes:
       # Keeps the yt-dlp download across restarts.
       - tools:/app/.tools

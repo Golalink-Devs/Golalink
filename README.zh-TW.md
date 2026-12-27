@@ -19,6 +19,7 @@ Golalink 自己跟 Discord 的語音閘道溝通。你的機器人留在主閘�
 
 - Lavalink v4 的曲目載入、播放器與 session 管理、`info` 與 `stats`。
 - 原生支援 YouTube、SoundCloud 與 Bilibili。Bilibili 直接播放 DASH 音軌。
+- 從 Spotify、Deezer 和 [Apple Music](docs/sources.md#apple-music) 讀取曲目資料，再從 YouTube 播放比對到的歌曲。
 - WebSocket 事件：`ready`、`stats`、`playerUpdate`、曲目開始／結束／例外／卡住、語音連線關閉。
 - Session 續用，客戶端重連期間事件會先緩衝。
 - 48 kHz 立體聲 Opus、每包 20 ms：音量、暫停、seek、停止、`endTime`、`noReplace`、`userData`。
@@ -151,6 +152,12 @@ Copy-Item config.example.yaml config.yaml
 要播放需要登入的 Bilibili 影片，可將帳號的 `SESSDATA` Cookie 值填入 `bilibiliSessdata`，
 或透過 `GOLALINK_BILIBILI_SESSDATA` 環境變數傳入。
 
+Apple Music 的歌曲、專輯、藝人連結和 `amsearch:` 搜尋預設透過 iTunes 查詢，不需憑證。
+載入 Apple Music 目錄中的播放清單則需要自行提供 Apple Music API 開發者權杖
+（`appleMusicDeveloperToken` 或 `GOLALINK_APPLE_MUSIC_DEVELOPER_TOKEN`）。
+設定權杖後，所有 Apple Music 查詢都會改用目錄 API。連結採用網址中的國家或地區代碼，
+搜尋則使用 `appleMusicStorefront`（預設 `US`）。Golalink 只讀取曲目資料，不會從 Apple 取得音訊。
+
 ## 連接機器人
 
 用支援 v4.2 `channelId` 的客戶端，指向 Golalink：
@@ -219,7 +226,7 @@ internal/logging/   主控台與檔案日誌、啟動字樣
 internal/tools/     media helper 的尋找與下載
 internal/server/    HTTP、WebSocket、session、指標、歌詞路由
 internal/player/    播放狀態、事件與取消
-internal/source/    YouTube、SoundCloud、Bilibili、Spotify、Deezer、HTTP、yt-dlp
+internal/source/    YouTube、SoundCloud、Bilibili、Spotify、Deezer、Apple Music、HTTP、yt-dlp
 internal/audio/     FFmpeg 管線、濾鏡、Ogg 與 Opus 封裝
 internal/audio/pure/        行程內解碼器、重採樣器與 Opus 編碼器
 internal/audio/dispatch/    在兩個音訊引擎之間選擇

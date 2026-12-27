@@ -21,6 +21,7 @@ token. FFmpeg and yt-dlp are optional.
 
 - Lavalink v4 track loading, player and session management, `info` and `stats`.
 - Native YouTube, SoundCloud and Bilibili playback. Bilibili uses the DASH audio track.
+- Spotify, Deezer and [Apple Music](docs/sources.md#apple-music) metadata, with playback from a matching YouTube track.
 - WebSocket events: `ready`, `stats`, `playerUpdate`, track start/end/exception/stuck, voice closed.
 - Session resuming, with events buffered while a client is reconnecting.
 - 48 kHz stereo Opus at 20 ms per packet: volume, pause, seek, stop, `endTime`, `noReplace`, `userData`.
@@ -164,6 +165,13 @@ variable.
 For videos that require Bilibili login, set `bilibiliSessdata` or
 `GOLALINK_BILIBILI_SESSDATA` to the account's `SESSDATA` cookie value.
 
+Apple Music song, album and artist links and `amsearch:` work without credentials
+through iTunes. Catalog playlists require your own Apple Music API developer
+token (`appleMusicDeveloperToken` or `GOLALINK_APPLE_MUSIC_DEVELOPER_TOKEN`).
+With a token, all Apple Music lookups use the catalog API. Links use the
+storefront in the URL; search uses `appleMusicStorefront` (default `US`).
+Golalink reads metadata only and never plays audio from Apple.
+
 ## Connecting a bot
 
 Use a client that supports the v4.2 voice `channelId`, and point it at Golalink:
@@ -238,7 +246,7 @@ internal/logging/   console and file logs, startup wordmark
 internal/tools/     media helper lookup and downloads
 internal/server/    HTTP, WebSocket, sessions, metrics, lyrics routes
 internal/player/    playback state, events and cancellation
-internal/source/    YouTube, SoundCloud, Bilibili, Spotify, Deezer, HTTP, yt-dlp
+internal/source/    YouTube, SoundCloud, Bilibili, Spotify, Deezer, Apple Music, HTTP, yt-dlp
 internal/audio/     FFmpeg pipeline, filters, Ogg and Opus framing
 internal/audio/pure/        in-process decoder, resampler and Opus encoder
 internal/audio/dispatch/    chooses between the two audio engines

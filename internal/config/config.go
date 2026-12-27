@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -90,6 +91,9 @@ type Config struct {
 
 	DeezerAPIEndpoint string `json:"deezerApiEndpoint" yaml:"deezerApiEndpoint"`
 
+	AppleMusicDeveloperToken string `json:"appleMusicDeveloperToken" yaml:"appleMusicDeveloperToken"`
+	AppleMusicStorefront     string `json:"appleMusicStorefront" yaml:"appleMusicStorefront"`
+
 	// Filters maps a filter name to whether clients may use it, the way the
 	// reference implementation's config does. A filter that is absent from the
 	// map stays enabled; listing it as false makes PATCH player refuse it.
@@ -170,6 +174,7 @@ func Default() Config {
 		SoundCloudClientIDTTLSecond: 21600,
 		SpotifyMarket:               "US",
 		DeezerAPIEndpoint:           "https://api.deezer.com",
+		AppleMusicStorefront:        "US",
 		MaxPlayers:                  100,
 		MaxSessions:                 100,
 		MaxConcurrentLoads:          8,
@@ -253,6 +258,8 @@ func Load(path string) (Config, error) {
 		"GOLALINK_SOUNDCLOUD_CLIENT_ID":        &c.SoundCloudClientID,
 		"GOLALINK_BILIBILI_SESSDATA":           &c.BilibiliSESSDATA,
 		"GOLALINK_DEEZER_API_ENDPOINT":         &c.DeezerAPIEndpoint,
+		"GOLALINK_APPLE_MUSIC_DEVELOPER_TOKEN": &c.AppleMusicDeveloperToken,
+		"GOLALINK_APPLE_MUSIC_STOREFRONT":      &c.AppleMusicStorefront,
 		"SPOTIFY_CLIENT_ID":                    &c.SpotifyClientID,
 		"SPOTIFY_CLIENT_SECRET":                &c.SpotifyClientSecret,
 		"SPOTIFY_REFRESH_TOKEN":                &c.SpotifyRefreshToken,
@@ -371,7 +378,21 @@ func (c Config) Validate() error {
 	if c.SpotifyClientID != "" && c.SpotifyMarket == "" {
 		return errors.New("spotifyMarket is required when Spotify credentials are set")
 	}
+	if !ValidAppleMusicStorefront(c.AppleMusicStorefront) {
+		return errors.New("appleMusicStorefront must be a two-letter country code")
+	}
+	if !appleMusicToken.MatchString(c.AppleMusicDeveloperToken) {
+		return errors.New("appleMusicDeveloperToken must be a single developer token without the Bearer prefix")
+	}
 	return nil
+}
+
+var appleMusicToken = regexp.MustCompile(`^[A-Za-z0-9._-]*$`)
+var appleMusicStorefront = regexp.MustCompile(`^[A-Za-z]{2}$`)
+
+// ValidAppleMusicStorefront checks country codes from both config and share URLs.
+func ValidAppleMusicStorefront(code string) bool {
+	return appleMusicStorefront.MatchString(code)
 }
 
 // tokenSafe accepts the base64 and base64url alphabets plus URL escapes. The

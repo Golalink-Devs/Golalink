@@ -271,6 +271,8 @@ to a plain ASCII rendering.
 | `spotifyRefreshToken` | empty | User authorisation refresh token |
 | `spotifyMarket` | `US` | Market country code sent to Spotify |
 | `deezerApiEndpoint` | `https://api.deezer.com` | Deezer public metadata host |
+| `appleMusicDeveloperToken` | empty | Apple Music API developer token, required for catalog playlists |
+| `appleMusicStorefront` | `US` | Two-letter country code for `amsearch:`; links use the storefront in the URL |
 | `ytDlpEnabled` | `true` | Allow the yt-dlp fallback resolver |
 | `ytDlp` | `yt-dlp` | yt-dlp executable: a name inside `toolsDirectory`, or an explicit path |
 
@@ -278,6 +280,13 @@ Spotify client id and secret must be set together. A refresh token additionally
 requires the client id and secret, and any Spotify credential requires a market.
 Turning `youtubeNative` or `soundcloudNative` off also requires the corresponding
 endpoints to be set.
+
+[Apple Music](sources.md#apple-music) is metadata only. Audio comes from a
+matching YouTube track. Leave the token empty to use public iTunes Search and
+Lookup for songs, albums, artists and search. To use the Apple Music catalog API
+instead, including playlists, supply your own developer token without the
+`Bearer ` prefix. Keep it private, preferably in
+`GOLALINK_APPLE_MUSIC_DEVELOPER_TOKEN`, and restart the node after replacing it.
 
 To sign in like the Lavalink YouTube source, enable `youtubeOAuthEnabled` and
 start Golalink. If no Android VR refresh token is configured or saved, the log
@@ -500,6 +509,8 @@ string to force the empty value.
 | `GOLALINK_SOUNDCLOUD_CLIENT_ID` | `soundcloudClientId` |
 | `GOLALINK_BILIBILI_SESSDATA` | `bilibiliSessdata` |
 | `GOLALINK_DEEZER_API_ENDPOINT` | `deezerApiEndpoint` |
+| `GOLALINK_APPLE_MUSIC_DEVELOPER_TOKEN` | `appleMusicDeveloperToken` |
+| `GOLALINK_APPLE_MUSIC_STOREFRONT` | `appleMusicStorefront` |
 | `SPOTIFY_CLIENT_ID` | `spotifyClientId` |
 | `SPOTIFY_CLIENT_SECRET` | `spotifyClientSecret` |
 | `SPOTIFY_REFRESH_TOKEN` | `spotifyRefreshToken` |

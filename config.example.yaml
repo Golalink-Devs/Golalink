@@ -53,6 +53,10 @@ spotifyMarket: US                          # market country code
 # --- Deezer ---
 deezerApiEndpoint: https://api.deezer.com
 
+# --- Apple Music (metadata only; playback matched on YouTube) ---
+appleMusicDeveloperToken: ""               # optional Apple Music API developer token; required for catalog playlists
+appleMusicStorefront: US                   # two-letter search country; links use their own storefront
+
 # --- Filters ---
 filters:
   volume: true
