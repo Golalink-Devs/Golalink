@@ -93,7 +93,7 @@ middleware:
 webhook:
   enable: false                            # post node events to an external endpoint
   url: ""                                  # webhook URL; a Discord URL receives an embed
-  key: ""                                  # barear authorication header
+  key: ""                                  # barear authorication header; empty is ok
   stateLatencySeconds: 5                   # latency between whole-node player state reports; 0 disables
 
 # --- Security ---

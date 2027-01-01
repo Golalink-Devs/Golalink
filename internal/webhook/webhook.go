@@ -17,7 +17,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -218,7 +217,7 @@ func (c *Client) post(body []byte) error {
 // talk to something that is not listening.
 func (c *Client) fatal(message string, err error) {
 	c.logger.Log(context.Background(), logging.LevelFatal, message, "url", c.url, "error", err)
-	os.Exit(1)
+	// os.Exit(1)
 }
 
 // isDiscord reports whether a URL points at a Discord webhook, which is served
