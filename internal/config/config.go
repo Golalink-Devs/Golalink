@@ -127,6 +127,7 @@ type Config struct {
 type Webhook struct {
 	Enable bool   `json:"enable" yaml:"enable"`
 	URL    string `json:"url" yaml:"url"`
+	Key    string `json:"key" yaml:"key"`
 	// StateLatencySeconds is how long the node waits between reports on the
 	// state of every player. Clients keep receiving their own playerUpdate; this
 	// is the node-wide summary, so the interval is a latency rather than a tick.
@@ -266,6 +267,7 @@ func Load(path string) (Config, error) {
 		"SPOTIFY_MARKET":                       &c.SpotifyMarket,
 		"GOLALINK_LYRICS_SOURCE":               &c.LyricsSource,
 		"GOLALINK_WEBHOOK_URL":                 &c.Webhook.URL,
+		"GOLALINK_WEBHOOK_KEY":                 &c.Webhook.Key,
 	} {
 		if v, ok := os.LookupEnv(key); ok {
 			*dest = v
@@ -298,6 +300,9 @@ func (c Config) Validate() error {
 	}
 	if c.AdminKey != "" && c.AdminKey == c.Password {
 		return errors.New("adminKey must differ from password")
+	}
+	if c.Webhook.Key != "" && (c.Webhook.Key == c.AdminKey || c.Webhook.Key == c.Password) {
+		return errors.New("webhookKey must differ from password or adminKey")
 	}
 	if c.AutoDownload && c.ToolsDirectory == "" {
 		return errors.New("toolsDirectory is required while autoDownload is on")

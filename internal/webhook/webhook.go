@@ -75,6 +75,7 @@ const (
 type Client struct {
 	url     string
 	discord bool
+	key     string
 	http    *http.Client
 	logger  *slog.Logger
 	events  chan []byte
@@ -93,6 +94,7 @@ func New(cfg config.Webhook, logger *slog.Logger) *Client {
 	c := &Client{
 		url:     target,
 		discord: isDiscord(target),
+		key:     strings.TrimSpace(cfg.Key),
 		http:    &http.Client{Timeout: sendTimeout},
 		logger:  logger,
 		events:  make(chan []byte, queueSize),
@@ -126,7 +128,6 @@ func (c *Client) run() {
 	for body := range c.events {
 		if err := c.deliver(body); err != nil {
 			c.fatal("webhook delivery failed", err)
-			return
 		}
 	}
 }
@@ -192,6 +193,11 @@ func (c *Client) post(body []byte) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "Golalink")
+
+	if !c.discord && c.key != "" {
+		req.Header.Set("Authorization", "Bearer "+c.key)
+	}
+
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return err

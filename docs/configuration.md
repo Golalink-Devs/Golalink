@@ -516,6 +516,7 @@ string to force the empty value.
 | `SPOTIFY_REFRESH_TOKEN` | `spotifyRefreshToken` |
 | `SPOTIFY_MARKET` | `spotifyMarket` |
 | `GOLALINK_WEBHOOK_URL` | `webhook.url` |
+| `GOLALINK_WEBHOOK_KEY` | `webhook.key` |
 | `GOLALINK_MIDDLEWARE_ALLOWED_IPS` | `middleware.allowedIPs` |
 | `GOLALINK_MIDDLEWARE_TRUSTED_PROXIES` | `middleware.trustedProxies` |
 
