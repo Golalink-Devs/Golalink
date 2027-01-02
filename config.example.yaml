@@ -84,6 +84,30 @@ statsSeconds: 60
 eventBuffer: 256
 opusBitrate: 128000                        # Opus bitrate in bit/s
 
+# --- Recommendations (POST /v4/recommendations) ---
+recommendations:
+  enabled: true                            # false answers the routes with 501
+  # order providers are tried in; one left out comes last
+  priority: [spotify, youtubemusic, applemusic, deezer, soundcloud, youtube]
+  providers:                               # false switches one off
+    spotify: true                          # needs client id and secret, and Spotify's approval
+    youtubemusic: true                     # YouTube Music radio; needs youtubeNative
+    applemusic: true                       # needs appleMusicDeveloperToken
+    deezer: true                           # artist radio
+    soundcloud: true                       # related tracks; needs soundcloudNative
+    youtube: true                          # YouTube Mix; needs youtubeNative
+  defaultLimit: 10                         # tracks when a request names no limit
+  maxLimit: 50                             # most tracks a request may ask for
+  maxSeeds: 5                              # most seed tracks per request
+  maxPerArtist: 2                          # tracks by one artist, seeds included
+  requestTimeoutSeconds: 12                # whole request, fallback included
+  providerTimeoutSeconds: 6                # one provider call
+  maxConcurrent: 4                         # provider calls at once, node-wide
+  cacheEntries: 512                        # provider answers kept in memory
+  cacheTtlSeconds: 300
+  failureThreshold: 3                      # consecutive failures that rest a provider
+  cooldownSeconds: 60                      # how long it rests
+
 # -- Middleware --
 middleware:
   allowedIPs: []                           # Allow all ips with [] or ["*"]

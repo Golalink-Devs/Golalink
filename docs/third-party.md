@@ -27,6 +27,7 @@ Copyright (c) 2024 devoxin, MIT. Its licence is included in
 | github.com/tphakala/go-flac | v1.1.0 | FLAC decoding without FFmpeg | MIT |
 | github.com/tphakala/go-opus | v1.1.0 | Opus decoding and encoding without FFmpeg | BSD-3-Clause |
 | github.com/tphakala/go-wav | v1.1.0 | WAV decoding without FFmpeg | MIT |
+| golang.org/x/text | v0.43.0 | Unicode normalisation of titles and artists | BSD-3-Clause |
 | golang.org/x/sync | v0.23.0 | Request coalescing | BSD-3-Clause |
 | golang.org/x/sys | v0.47.0 | Windows console setup and CPU sampling | BSD-3-Clause |
 | gopkg.in/yaml.v3 | v3.0.1 | YAML configuration | MIT and Apache-2.0 |

@@ -36,6 +36,7 @@ type Deezer struct {
 var dzID = regexp.MustCompile(`^[0-9]{1,20}$`)
 
 type dzArtist struct {
+	ID   int64  `json:"id"`
 	Name string `json:"name"`
 }
 
@@ -157,15 +158,44 @@ func (d *Deezer) dzGet(ctx context.Context, path string, dest any) error {
 	}
 	defer r.Body.Close()
 	if r.StatusCode == http.StatusNotFound {
-		return errors.New("Deezer resource not found")
+		return newAPIError(r, "Deezer resource not found")
 	}
 	if r.StatusCode != http.StatusOK {
-		return fmt.Errorf("Deezer returned HTTP %d", r.StatusCode)
+		return newAPIError(r, fmt.Sprintf("Deezer returned HTTP %d", r.StatusCode))
 	}
-	if err = json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(dest); err != nil {
+	body, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+	if err != nil {
 		return err
 	}
-	return nil
+	if err = dzError(r, body); err != nil {
+		return err
+	}
+	return json.Unmarshal(body, dest)
+}
+
+// dzError reads the error Deezer sends with HTTP 200, which would otherwise
+// decode as a resource with nothing in it. Verified 2027-01-02: an unknown id
+// answers {"error":{"type":"DataException","message":"no data","code":800}}.
+func dzError(r *http.Response, body []byte) error {
+	var reply struct {
+		Error struct {
+			Message string `json:"message"`
+			Code    int    `json:"code"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &reply) != nil || reply.Error.Code == 0 {
+		return nil
+	}
+	status, message := http.StatusBadGateway, fmt.Sprintf("Deezer returned error %d: %s", reply.Error.Code, reply.Error.Message)
+	switch reply.Error.Code {
+	case 4: // QUOTA
+		status, message = http.StatusTooManyRequests, "Deezer rate limited"
+	case 800: // DATA_NOT_FOUND
+		status, message = http.StatusNotFound, "Deezer resource not found"
+	}
+	e := newAPIError(r, message)
+	e.Status = status
+	return e
 }
 
 // dzPage covers both shapes Deezer uses for a list of tracks: playlists answer

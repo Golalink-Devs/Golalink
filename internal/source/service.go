@@ -24,6 +24,7 @@ import (
 	"golalink/internal/netguard"
 	"golalink/internal/process"
 	"golalink/internal/protocol"
+	"golalink/internal/recommend"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -49,7 +50,11 @@ type Service struct {
 	ytOAuth    *youtubeOAuth
 	// Logger reports which resolution path served a load. It may be left nil,
 	// in which case the default logger is used.
-	Logger     *slog.Logger
+	Logger *slog.Logger
+	// Recommend answers sprec: loads Spotify has nothing for. Nil, which is how
+	// a node with recommendations switched off runs, leaves Spotify's answer.
+	// It is set before the first load.
+	Recommend  *recommend.Engine
 	ctx        context.Context
 	cancel     context.CancelFunc
 	loads      chan struct{}
@@ -225,7 +230,7 @@ func decodeResult(b []byte) (protocol.LoadResult, error) {
 var youtubeID = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 
 func sourceKind(id string) string {
-	if strings.HasPrefix(id, "spsearch:") || strings.HasPrefix(id, "spotify:") {
+	if strings.HasPrefix(id, "spsearch:") || strings.HasPrefix(id, "sprec:") || strings.HasPrefix(id, "spprev:") || strings.HasPrefix(id, "spotify:") {
 		return "spotify"
 	}
 	if strings.HasPrefix(id, "dzsearch:") || strings.HasPrefix(id, "dzisrc:") || strings.HasPrefix(id, "deezer:") {
@@ -267,6 +272,9 @@ func sourceKind(id string) string {
 func (s *Service) load(ctx context.Context, id string) (protocol.LoadResult, error) {
 	switch sourceKind(id) {
 	case "spotify":
+		if query, ok := strings.CutPrefix(id, "sprec:"); ok {
+			return s.loadSprec(ctx, id, strings.TrimSpace(query))
+		}
 		return s.Spotify.Load(ctx, id, s.Config.SearchResults, s.Config.MaxPlaylistTracks)
 	case "deezer":
 		return s.Deezer.Load(ctx, id, s.Config.SearchResults, s.Config.MaxPlaylistTracks)
@@ -325,7 +333,11 @@ func (s *Service) ytdlpFallbackMessage(source string) string {
 
 // mediaError carries the status of a rejected media request so callers can tell
 // a stale or throttled URL from a permanent failure.
-type mediaError struct{ Status int }
+type mediaError struct {
+	Status int
+	// RetryAfter is the header an API request was refused with, if any.
+	RetryAfter string
+}
 
 func (e *mediaError) Error() string { return fmt.Sprintf("media server returned HTTP %d", e.Status) }
 
@@ -475,6 +487,11 @@ func (s *Service) Open(ctx context.Context, t *protocol.Track) (io.ReadCloser, e
 			return nil, err
 		}
 		return body, nil
+	}
+	if t.Info.SourceName == "spotify" {
+		if ext, ok := protocol.DecodeExtension(t.Encoded); ok && ext.IsPreview {
+			return s.openSpotifyPreview(ctx, ext.PreviewURL)
+		}
 	}
 	if name, ok := mirrorSources[t.Info.SourceName]; ok {
 		r, err := s.Load(ctx, "ytsearch:"+t.Info.Author+" - "+t.Info.Title+" audio")

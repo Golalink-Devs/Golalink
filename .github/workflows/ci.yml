@@ -22,6 +22,10 @@ jobs:
       # themselves unless the matching environment variable is set. They are run
       # by hand rather than here, because they need a media file to work on.
       - run: go test ./...
+      # The recommendation engine is the part of the node that shares the most
+      # state between requests, so it and its callers also run under the detector.
+      - run: go test -race ./internal/recommend ./internal/source ./internal/server
+      - run: node --test examples/autoplay/autoplay.test.mjs
 
   targets:
     name: every release target compiles

@@ -19,6 +19,7 @@ import (
 	"golalink/internal/logging"
 	"golalink/internal/lyrics"
 	"golalink/internal/middleware"
+	"golalink/internal/recommend"
 	"golalink/internal/server"
 	"golalink/internal/source"
 	"golalink/internal/tools"
@@ -180,17 +181,26 @@ func run() error {
 		catalogue.Version = c.YoutubeClientVersion
 		lyricManager = lyrics.New(lyrics.NewLRCLIB(sources.HTTP), catalogue)
 	}
+	// Recommendations read metadata from the same clients the sources use. The
+	// engine is closed first, so no call outlives the client it was made with.
+	var recommender *recommend.Engine
+	if c.Recommendations.Enabled {
+		recommender = recommend.New(c.Recommendations, logger, sources.Recommenders()...)
+		defer recommender.Close()
+		sources.Recommend = recommender
+	}
 	// A configured webhook gets a worker before the server starts, so it is
 	// ready for the first event; a disabled one yields a nil client that
 	// ignores every event.
 	webhooks := webhook.New(c.Webhook, logger)
 	srv, err := server.New(c, server.Dependencies{
-		Loader:  sources,
-		Engine:  engine,
-		Voice:   voice.Discord{Logger: logger},
-		Logger:  logger,
-		Lyrics:  lyricManager,
-		Webhook: webhooks,
+		Loader:    sources,
+		Engine:    engine,
+		Voice:     voice.Discord{Logger: logger},
+		Logger:    logger,
+		Lyrics:    lyricManager,
+		Webhook:   webhooks,
+		Recommend: recommender,
 	})
 	if err != nil {
 		return err

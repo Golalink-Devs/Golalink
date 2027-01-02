@@ -24,6 +24,7 @@ client author is not surprised by them.
 | Audio formats | Implemented | MP3, WAV, FLAC at any bit depth, Ogg Vorbis, Ogg Opus, Ogg FLAC, AAC in ADTS or MP4, and Opus in WebM, decoded in process. FFmpeg is the fall back for HE-AAC, multichannel AAC, and Vorbis or AAC inside WebM |
 | Surround | Implemented | Up to eight channels, folded to stereo |
 | Lyrics | Implemented | The LavaLyrics routes, answered from LRCLIB and, for what it has nothing for, from YouTube Music |
+| Recommendations | Golalink extension | [`POST /v4/recommendations`](recommendations.md) and `GET /v4/recommendations/providers`. Advertised as `golalink.recommendations` in `/v4/info`; no Lavalink route changes |
 | Prometheus metrics | Implemented | `golalink_` metric names, not a copy of any other implementation's metric set |
 | IP route planner | Not implemented | `GET /v4/routeplanner/status` returns 204, free operations return 501 |
 | Java plugins | Not compatible | A JVM plugin cannot run inside a Go process |
@@ -125,6 +126,9 @@ collaborative playlist needs a user authorisation refresh token; client
 credentials alone are not enough for those, and algorithmically generated
 playlists (`37i9dQZ...`) are refused with a clear error instead of a request that
 cannot succeed. Artist top tracks come from `/artists/{id}/top-tracks`.
+[`sprec:` and `spprev:`](sources.md#sprec-and-spprev) follow LavaSrc, except that
+`sprec:mix:` uses the official recommendations endpoint rather than a private one,
+and that `sprec:` falls back to other services when Spotify has no answer.
 
 **Deezer.** Deezer is also metadata only, read from the public API without
 credentials: tracks, albums and playlists, including both playlist pagination

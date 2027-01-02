@@ -363,6 +363,37 @@ Every count and timeout above must be between 1 and 100000, and `opusBitrate`
 between 16000 and 256000. A session whose buffer fills up is reclaimed instead of
 growing without bound.
 
+## Recommendations
+
+These settings control [`POST /v4/recommendations`](recommendations.md). They sit
+under `recommendations:` in the file.
+
+| Option | Default | Range | Meaning |
+|---|---|---|---|
+| `enabled` | `true` | | `false` answers the routes with `501` |
+| `priority` | `spotify`, `youtubemusic`, `applemusic`, `deezer`, `soundcloud`, `youtube` | | Order in which providers are tried. One left out comes after the listed ones |
+| `providers` | all on | | Map of provider name to `true` or `false`. An absent one stays on |
+| `defaultLimit` | `10` | 1 to `maxLimit` | Tracks when a request names no limit |
+| `maxLimit` | `50` | 1–100 | Most tracks a request may ask for |
+| `maxSeeds` | `5` | 1–20 | Most seed tracks per request |
+| `maxPerArtist` | `2` | 1–100 | Tracks by one artist, seeds included, unless the request says otherwise |
+| `requestTimeoutSeconds` | `12` | 1–120 | Time for a whole request, fallback included |
+| `providerTimeoutSeconds` | `6` | 1 to `requestTimeoutSeconds` | Time for one provider call |
+| `maxConcurrent` | `4` | 1–64 | Provider calls at once on the whole node |
+| `cacheEntries` | `512` | 1–10000 | Provider answers kept in memory |
+| `cacheTtlSeconds` | `300` | 1–3600 | How long they are kept |
+| `failureThreshold` | `3` | 1–100 | Failures in a row that rest a provider |
+| `cooldownSeconds` | `60` | 1–3600 | How long it rests |
+
+Deezer, YouTube Music, YouTube and SoundCloud need no credentials. Apple Music
+needs `appleMusicDeveloperToken`. Spotify needs `spotifyClientId` and
+`spotifyClientSecret`, and an application Spotify lets use its recommendations. A
+provider that is not set up is skipped.
+
+Providers use the endpoints and credentials from [Sources](#sources), and run only
+when a client asks, here or with a [`sprec:`](sources.md#sprec-and-spprev) load that
+Spotify does not answer. `enabled: false` switches that fallback off too.
+
 ## Webhook
 
 | Option | Default | Meaning |
@@ -535,3 +566,4 @@ Boolean options accept `0` or `false` for off and anything else for on:
 | `GOLALINK_IN_PROCESS_AUDIO` | `inProcessAudio` |
 | `GOLALINK_PRIVATE_NETWORKS` | `allowPrivateNetworks` |
 | `GOLALINK_WEBHOOK_ENABLED` | `webhook.enable` |
+| `GOLALINK_RECOMMENDATIONS` | `recommendations.enabled` |

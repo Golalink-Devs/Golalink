@@ -30,6 +30,7 @@ token. FFmpeg and yt-dlp are optional.
 - Surround tracks of up to eight channels, folded to stereo by the same mix FFmpeg uses.
 - All ten standard filters run in process, `timescale` included.
 - Lyrics over the LavaLyrics routes, timed, from LRCLIB and from YouTube Music's own catalogue for what it has nothing for.
+- [Recommendations](docs/recommendations.md) for autoplay from Spotify, YouTube Music, YouTube, SoundCloud, Deezer and Apple Music, with fallback between them. The bot keeps its queue.
 - Prometheus metrics, structured console and file logs, graceful shutdown.
 
 ## Install
@@ -201,6 +202,28 @@ Two details trip people up. A search result cannot be used as a single track
 `identifier`, so pass the `encoded` value instead. And playback has started when
 `TrackStartEvent` arrives, not when the REST call returns.
 
+## Recommendations and autoplay
+
+When a queue runs out, ask for what could come next:
+
+```http
+POST /v4/recommendations
+Authorization: your-node-password
+Content-Type: application/json
+
+{"seedTracks": ["<encoded>"], "excludeTracks": ["<encoded>"], "limit": 5}
+```
+
+The answer holds ordinary tracks with an `encoded` value, and says which provider
+they came from and why another was skipped. Golalink never queues or plays them by
+itself. Send recently played tracks in `excludeTracks` so they do not come back.
+
+It works without credentials through YouTube Music, YouTube, Deezer and
+SoundCloud. Spotify restricts its endpoint to approved applications, and Apple
+Music needs a developer token. LavaSrc's `sprec:` identifiers fall back to the same
+providers when Spotify has no answer. See [Recommendations](docs/recommendations.md) and
+the [autoplay example](examples/autoplay/README.md).
+
 ## Endpoints
 
 | Endpoint | Purpose |
@@ -209,6 +232,8 @@ Two details trip people up. A search result cannot be used as a single track
 | `GET /healthz` | Liveness check, no authentication |
 | `GET /v4/info` | Enabled sources, version, filters |
 | `GET /v4/stats` | Lavalink-shaped statistics |
+| `POST /v4/recommendations` | Tracks that follow on from the given ones |
+| `GET /v4/recommendations/providers` | Recommendation providers and their health |
 | `GET /v4/lyrics` | Lyrics for an encoded track |
 | `GET /v4/sessions/{sessionId}/players/{guildId}/track/lyrics` | Lyrics for what a player is on |
 | `GET /metrics` | Prometheus metrics, node password required |
@@ -251,11 +276,13 @@ internal/audio/     FFmpeg pipeline, filters, Ogg and Opus framing
 internal/audio/pure/        in-process decoder, resampler and Opus encoder
 internal/audio/dispatch/    chooses between the two audio engines
 internal/lyrics/    lyrics providers and the LRC parser
+internal/recommend/ recommendation engine: fallback, filtering, cache, circuit breaker
 internal/voice/     DisGo and DAVE transport
 internal/protocol/  Lavalink JSON types and the track codec
 internal/netguard/  outbound URL, DNS and IP restrictions
 internal/system/    CPU sampling
 docs/               documentation
+examples/           integration code for bots
 ```
 
 ## Building
@@ -269,7 +296,7 @@ To reproduce a release build locally:
 
 ```sh
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath \
-  -ldflags "-s -w -X golalink/internal/server.Version=v0.1.0" \
+  -ldflags "-s -w -X golalink/internal/server.Version=1.4.0" \
   -o bin/golalink ./cmd/golalink
 ```
 
@@ -280,6 +307,7 @@ Build scripts are available for [Linux](build/build-linux.sh),
 
 - [Configuration](docs/configuration.md) — every option and environment variable
 - [Sources](docs/sources.md) — how each source is resolved
+- [Recommendations](docs/recommendations.md) — the recommendation API and its providers
 - [Compatibility](docs/compatibility.md) — Lavalink v4 coverage and known differences
 - [Third-party](docs/third-party.md) — dependencies and their licences
 

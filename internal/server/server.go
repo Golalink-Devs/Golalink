@@ -25,6 +25,7 @@ import (
 	"golalink/internal/lyrics"
 	"golalink/internal/player"
 	"golalink/internal/protocol"
+	"golalink/internal/recommend"
 	"golalink/internal/system"
 	"golalink/internal/voice"
 	"golalink/internal/webhook"
@@ -34,11 +35,10 @@ import (
 
 // Version is the node's own version. It is a variable rather than a constant so
 // a release build can stamp the tag into it.
+var Version = "1.4.0"
+
 // APIVersion is the Lavalink API this node implements.
-const (
-	Version    = "0.1.0"
-	APIVersion = "4.2.2"
-)
+const APIVersion = "4.2.2"
 
 type Dependencies struct {
 	Loader player.Loader
@@ -51,6 +51,8 @@ type Dependencies struct {
 	// Webhook receives every player event, plus a report of the state of every
 	// player on the node, spaced by the configured latency. Nil starts nothing.
 	Webhook *webhook.Client
+	// Recommend answers the recommendation routes. Nil leaves them switched off.
+	Recommend *recommend.Engine
 }
 type Server struct {
 	config      config.Config
@@ -229,6 +231,9 @@ func (s *Server) routes() {
 	register("POST /v4/decodetracks", s.decodeTracks)
 
 	register("GET /v4/lyrics", s.lyricsForEncodedTrack)
+
+	register("POST /v4/recommendations", s.recommendations)
+	register("GET /v4/recommendations/providers", s.recommendationProviders)
 
 	register(
 		"GET /v4/sessions/{sessionId}/players/{guildId}/track/lyrics",
@@ -907,7 +912,7 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	}
 	sources = append(sources, "deezer", "applemusic", "bilibili")
 	_, _, cpuAvailable := s.cpu.Values()
-	s.json(w, 200, protocol.Object{"version": protocol.Object{"semver": APIVersion + "+golalink." + Version, "major": 4, "minor": 2, "patch": 2, "preRelease": "", "build": "golalink." + Version}, "buildTime": int64(0), "git": protocol.Object{"branch": "unknown", "commit": "unknown", "commitTime": int64(0)}, "jvm": runtime.Version(), "lavaplayer": "ffmpeg", "sourceManagers": sources, "filters": audio.FilterNames, "plugins": []any{}, "golalink": protocol.Object{"version": Version, "apiCompatibility": "4.2", "dave": "dave-go", "cpuStatsAvailable": cpuAvailable}})
+	s.json(w, 200, protocol.Object{"version": protocol.Object{"semver": APIVersion + "+golalink." + Version, "major": 4, "minor": 2, "patch": 2, "preRelease": "", "build": "golalink." + Version}, "buildTime": int64(0), "git": protocol.Object{"branch": "unknown", "commit": "unknown", "commitTime": int64(0)}, "jvm": runtime.Version(), "lavaplayer": "ffmpeg", "sourceManagers": sources, "filters": audio.FilterNames, "plugins": []any{}, "golalink": protocol.Object{"version": Version, "apiCompatibility": "4.2", "dave": "dave-go", "cpuStatsAvailable": cpuAvailable, "recommendations": s.deps.Recommend != nil}})
 }
 func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 	var mem runtime.MemStats
