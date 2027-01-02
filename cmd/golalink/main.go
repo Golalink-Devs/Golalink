@@ -187,6 +187,7 @@ func run() error {
 	if c.Recommendations.Enabled {
 		recommender = recommend.New(c.Recommendations, logger, sources.Recommenders()...)
 		defer recommender.Close()
+		sources.Recommend = recommender
 	}
 	// A configured webhook gets a worker before the server starts, so it is
 	// ready for the first event; a disabled one yields a nil client that

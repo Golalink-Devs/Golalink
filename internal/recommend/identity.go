@@ -17,18 +17,18 @@ import (
 
 var (
 	bracketed = regexp.MustCompile(`\(([^()]*)\)|\[([^\[\]]*)\]|【([^【】]*)】|（([^（）]*)）`)
-	remaster  = regexp.MustCompile(`\bremaster(ed)?\b`)
+	remaster  = regexp.MustCompile(`\bremaster(ed)?(\s+version)?\b`)
 	// cutWords mark a longer or shorter cut of the same recording. A listener who
 	// just heard one would call the other a repeat, so they never tell tracks
 	// apart and the length is not held against them either.
 	cutWords  = regexp.MustCompile(`\b(radio|single|album|extended|original|full)\s+(edit|version|mix|length)\b`)
 	cutSuffix = regexp.MustCompile(`\s[-–—]\s(radio|single|album|extended|original|full)\s+(edit|version|mix|length)$`)
-	// versionWords mark a different recording, so a bracket holding one stays.
-	versionWords = regexp.MustCompile(`\b(live|remix|mix|acoustic|cover|instrumental|karaoke|demo|edit|sped|slowed|nightcore|version|ver|session|reprise|unplugged)\b`)
+	// versionWords mark a different recording, so whatever holds one stays.
+	versionWords = regexp.MustCompile(`\b(live|concert|remix(ed)?|mix|bootleg|mashup|rework|flip|dub|acoustic|piano|orchestral|stripped|cover(ed)?|tribute|parody|instrumental|karaoke|demo|edit|sped|slowed|reverb|nightcore|8d|version|ver|sessions?|reprise|unplugged)\b|現場|现场|演唱會|演唱会|翻唱|混音|伴奏|カバー|ライブ|リミックス|歌ってみた`)
 	// noiseWords mark a bracket that describes the upload, not the recording.
 	noiseWords     = regexp.MustCompile(`\b(official|video|audio|lyrics?|visuali[sz]er|mv|m/v|hd|hq|4k|8k|explicit|clean|feat|ft|featuring|with|prod|full album|topic)\b|歌詞|官方|高音質`)
 	remasterSuffix = regexp.MustCompile(`\s[-–—]\s(\d{4}\s+)?(digital(ly)?\s+)?remaster(ed)?(\s+version)?(\s+\d{4})?$`)
-	featSuffix     = regexp.MustCompile(`\s(feat|ft|featuring)\b\.?\s.*$`)
+	featCredit     = regexp.MustCompile(`\s(feat|ft|featuring)\b\.?\s[^(\[【]*`)
 	uploadSuffix   = regexp.MustCompile(`\s*[-–—|]?\s*\b(official\s+(music\s+|lyrics?\s+|hd\s+)?(video|audio)|lyrics?\s+video|music\s+video|with\s+lyrics|official\s+mv)\s*$`)
 	titleSeparator = regexp.MustCompile(`\s[-–—]\s`)
 	topicSuffix    = regexp.MustCompile(`\s-\stopic$`)
@@ -59,7 +59,10 @@ func words(s string) string {
 // keeps the separators, so "Artist - Song" can still be split.
 func stripped(s string) string {
 	s = bracketed.ReplaceAllStringFunc(fold(s), func(group string) string {
-		if remaster.MatchString(group) || cutWords.MatchString(group) || (noiseWords.MatchString(group) && !versionWords.MatchString(group)) {
+		// "(Kai Remix Radio Edit)" and "(Live, Remastered)" are still a remix and
+		// a live take once the part that does not matter is gone.
+		rest := cutWords.ReplaceAllString(remaster.ReplaceAllString(group, " "), " ")
+		if !versionWords.MatchString(rest) && (rest != group || noiseWords.MatchString(group)) {
 			return " "
 		}
 		return group
@@ -71,7 +74,14 @@ func stripped(s string) string {
 func cleanTitle(s string) string {
 	out := stripped(s)
 	out = uploadSuffix.ReplaceAllString(out, "")
-	out = featSuffix.ReplaceAllString(out, "")
+	// A guest is not part of the title, but "feat. Kai (Remix)" and "feat. Kai
+	// Remix" say more than who the guest is.
+	out = featCredit.ReplaceAllStringFunc(out, func(credit string) string {
+		if versionWords.MatchString(credit) {
+			return credit
+		}
+		return " "
+	})
 	if w := words(out); w != "" {
 		return w
 	}

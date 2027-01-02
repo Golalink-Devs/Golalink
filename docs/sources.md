@@ -175,16 +175,29 @@ private endpoints, so the same seeds go to the official one and the tracks diffe
 
 Spotify [restricted this endpoint](https://developer.spotify.com/blog/2024-11-27-changes-to-the-web-api)
 in November 2024, and most applications are refused; a refresh token does not
-help. The load then returns an error that says so, and the endpoint is left alone
-for ten minutes. A rate limit returns an error until `Retry-After` has passed, and
-an answer without tracks is `empty`. `sprec:` never returns tracks from elsewhere.
-For that, use [`POST /v4/recommendations`](recommendations.md).
+help. The endpoint is then left alone for ten minutes, or after a rate limit until
+`Retry-After` has passed.
+
+When Spotify refuses, fails or has nothing, the seeds go to the other
+[recommendation providers](recommendations.md#providers) instead, so a client using
+LavaSrc identifiers gets an answer without changing anything. The playlist is then
+named `Recommendations`, and its `pluginInfo` has the `provider` and a `fallback`
+with the `reason`. Tracks may come from YouTube, Deezer, SoundCloud or Apple Music.
+An artist is represented by one of their songs.
+
+Spotify's own error, or `empty`, is returned instead when:
+
+- the query has genres or `min_`, `max_` or `target_` attributes, which no other
+  service can honour;
+- the seeds cannot be looked up. Apart from `mix:isrc:`, that takes Spotify
+  credentials;
+- no other provider has an answer, or `recommendations.enabled` is `false`.
 
 `spprev:` goes in front of any other Spotify identifier, for example
 `spprev:https://open.spotify.com/track/<id>`, `spprev:spsearch:<query>` or
 `spprev:sprec:<id>`. The tracks are 30 seconds long, carry
 `pluginInfo.isPreview: true` and `previewUrl`, and play Spotify's own clip instead
-of a YouTube match. The clip address is part of `encoded`, in LavaSrc's layout.
+of a YouTube match. `spprev:sprec:` has no fallback, as only Spotify has its clips. The clip address is part of `encoded`, in LavaSrc's layout.
 Spotify has deprecated previews and leaves them out for many applications. Tracks
 without one are dropped and counted in `pluginInfo.withoutPreview`, and a load with
 none left returns an error. Spotify's policy forbids offering previews as a

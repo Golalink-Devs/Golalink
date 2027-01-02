@@ -47,6 +47,15 @@ type Request struct {
 	Fallback bool
 	// MaxPerArtist counts the seeds as well as the tracks returned.
 	MaxPerArtist int
+	// Prior is a provider the caller already asked. It is reported as the first
+	// attempt and not asked again, so everything found is a fallback from it.
+	Prior *Prior
+}
+
+// Prior is how a provider asked outside the engine failed.
+type Prior struct {
+	Provider string
+	Err      error
 }
 
 // Attempt reports one provider's turn.
@@ -239,17 +248,25 @@ func (e *Engine) Recommend(ctx context.Context, r Request) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	attempts := []Attempt{}
+	if r.Prior != nil {
+		order = slices.DeleteFunc(order, func(p *entry) bool { return p.Name() == r.Prior.Provider })
+		a := Attempt{Provider: r.Prior.Provider}
+		a.Status, a.Message, a.RetryAfterSeconds = describe(r.Prior.Err)
+		attempts = append(attempts, a)
+	}
 	started := time.Now()
 	work, cancel := context.WithTimeout(ctx, time.Duration(e.config.RequestTimeoutSeconds)*time.Second)
 	defer cancel()
 
 	seeds := distinct(r.Seeds)
 	picks := newPicker(r.Limit, r.MaxPerArtist, seeds, r.Exclude)
-	res := Result{Fallback: Fallback{Enabled: r.Fallback}, Attempts: []Attempt{}}
+	res := Result{Fallback: Fallback{Enabled: r.Fallback}, Attempts: attempts}
 	for i, p := range order {
 		if picks.full() || (i >= first && !r.Fallback) || work.Err() != nil {
 			break
 		}
+		fallback := len(res.Attempts) > 0
 		attempt, tracks := e.ask(work, p, seeds)
 		for rank, t := range tracks {
 			if picks.full() {
@@ -265,7 +282,7 @@ func (e *Engine) Recommend(ctx context.Context, r Request) (Result, error) {
 					"provider": p.Name(),
 					"strategy": attempt.Strategy,
 					"rank":     rank + 1,
-					"fallback": i > 0,
+					"fallback": fallback,
 				}
 			}
 			if picks.accept(t) {
@@ -276,7 +293,7 @@ func (e *Engine) Recommend(ctx context.Context, r Request) (Result, error) {
 			if res.Provider == "" {
 				res.Provider = p.Name()
 			}
-			if i > 0 && !res.Fallback.Used {
+			if fallback && !res.Fallback.Used {
 				res.Fallback.Used = true
 				res.Fallback.From = res.Attempts[0].Provider
 				res.Fallback.Reason = reason(res.Attempts[0])

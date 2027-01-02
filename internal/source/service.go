@@ -24,6 +24,7 @@ import (
 	"golalink/internal/netguard"
 	"golalink/internal/process"
 	"golalink/internal/protocol"
+	"golalink/internal/recommend"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -49,7 +50,11 @@ type Service struct {
 	ytOAuth    *youtubeOAuth
 	// Logger reports which resolution path served a load. It may be left nil,
 	// in which case the default logger is used.
-	Logger     *slog.Logger
+	Logger *slog.Logger
+	// Recommend answers sprec: loads Spotify has nothing for. Nil, which is how
+	// a node with recommendations switched off runs, leaves Spotify's answer.
+	// It is set before the first load.
+	Recommend  *recommend.Engine
 	ctx        context.Context
 	cancel     context.CancelFunc
 	loads      chan struct{}
@@ -267,6 +272,9 @@ func sourceKind(id string) string {
 func (s *Service) load(ctx context.Context, id string) (protocol.LoadResult, error) {
 	switch sourceKind(id) {
 	case "spotify":
+		if query, ok := strings.CutPrefix(id, "sprec:"); ok {
+			return s.loadSprec(ctx, id, strings.TrimSpace(query))
+		}
 		return s.Spotify.Load(ctx, id, s.Config.SearchResults, s.Config.MaxPlaylistTracks)
 	case "deezer":
 		return s.Deezer.Load(ctx, id, s.Config.SearchResults, s.Config.MaxPlaylistTracks)

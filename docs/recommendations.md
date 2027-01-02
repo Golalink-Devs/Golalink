@@ -103,7 +103,8 @@ first track. `fallback.reason` is the first provider's status, or
 
 Each provider returns only what the service itself recommends. Search is used for
 one thing, finding a seed from another source, and its result must match the
-seed's title, artist and length. If nothing matches, the provider reports
+seed's title, artist and length, so a remix, cover or live take does not stand in
+for the original. If nothing matches, the provider reports
 `noMatch`; search results are never passed off as recommendations.
 
 | Provider | What is asked | `strategy` | Needs |
@@ -190,4 +191,5 @@ provider. When everything has been played the answer is empty rather than a repe
 ## Spotify identifiers on `loadtracks`
 
 `sprec:` and `spprev:` are [documented with the sources](sources.md#sprec-and-spprev).
-They ask Spotify only and never fall back; use this route for that.
+`sprec:` asks Spotify first and then falls back to the providers above. This route
+offers more: exclusions, a provider order, and a report of every attempt.

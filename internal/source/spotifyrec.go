@@ -11,7 +11,8 @@ package source
 //   - sprec:mix:{track|artist|album|isrc}:{seed} is answered upstream by a
 //     private client endpoint (inspiredby-mix) that needs a token taken from
 //     Spotify's own web player. This node does not use private endpoints, so the
-//     seed goes to the official recommendations endpoint instead.
+//     seed goes to the official recommendations endpoint instead, and from there
+//     to the recommendation engine when Spotify has no answer.
 //   - spprev: is not about playlists. It goes in front of any other Spotify
 //     identifier and turns the result into 30 second previews.
 //
@@ -95,15 +96,51 @@ func spRecommendationQuery(query string) (url.Values, error) {
 	return q, nil
 }
 
+func parseMix(mix string) (kind, seed string, err error) {
+	kind, seed, _ = strings.Cut(mix, ":")
+	valid := spotifyID
+	switch kind {
+	case "track", "artist", "album":
+	case "isrc":
+		valid = spISRC
+	default:
+		valid = nil
+	}
+	if valid == nil || !valid.MatchString(seed) {
+		return "", "", errors.New("sprec:mix: expects track, artist, album or isrc followed by its id")
+	}
+	return kind, seed, nil
+}
+
+// albumTracks returns the opening tracks of an album, which stand for it where
+// an album is not a seed of its own.
+func (s *Spotify) albumTracks(ctx context.Context, id string) ([]spTrack, error) {
+	var page struct {
+		Items []spTrack `json:"items"`
+	}
+	if err := s.get(ctx, "/albums/"+id+"/tracks?limit="+strconv.Itoa(spMaxSeeds)+"&market="+url.QueryEscape(s.market), &page); err != nil {
+		return nil, err
+	}
+	var out []spTrack
+	for _, t := range page.Items {
+		if spotifyID.MatchString(t.ID) && len(out) < spMaxSeeds {
+			out = append(out, t)
+		}
+	}
+	if len(out) == 0 {
+		return nil, recommend.ErrNoMatch
+	}
+	return out, nil
+}
+
 // mixQuery turns a mix seed into seeds the official endpoint accepts.
 func (s *Spotify) mixQuery(ctx context.Context, mix string) (url.Values, error) {
-	kind, seed, _ := strings.Cut(mix, ":")
-	valid := spotifyID
-	if kind == "isrc" {
-		valid = spISRC
+	kind, seed, err := parseMix(mix)
+	if err != nil {
+		return nil, err
 	}
-	if !valid.MatchString(seed) {
-		return nil, errors.New("sprec:mix: expects track, artist, album or isrc followed by its id")
+	if err := s.blocked(); err != nil {
+		return nil, err // before spending requests on seeds for it
 	}
 	switch kind {
 	case "track":
@@ -116,26 +153,17 @@ func (s *Spotify) mixQuery(ctx context.Context, mix string) (url.Values, error) 
 			return nil, err
 		}
 		return url.Values{"seed_tracks": {t.ID}}, nil
-	case "album":
-		// An album is not a seed of its own, so its opening tracks stand for it.
-		var page struct {
-			Items []spTrack `json:"items"`
-		}
-		if err := s.get(ctx, "/albums/"+seed+"/tracks?limit="+strconv.Itoa(spMaxSeeds)+"&market="+url.QueryEscape(s.market), &page); err != nil {
+	default:
+		tracks, err := s.albumTracks(ctx, seed)
+		if err != nil {
 			return nil, err
 		}
 		var ids []string
-		for _, t := range page.Items {
-			if spotifyID.MatchString(t.ID) && len(ids) < spMaxSeeds {
-				ids = append(ids, t.ID)
-			}
-		}
-		if len(ids) == 0 {
-			return nil, recommend.ErrNoMatch
+		for _, t := range tracks {
+			ids = append(ids, t.ID)
 		}
 		return url.Values{"seed_tracks": {strings.Join(ids, ",")}}, nil
 	}
-	return nil, errors.New("sprec:mix: expects track, artist, album or isrc")
 }
 
 func (s *Spotify) search(ctx context.Context, query string, limit int) ([]spTrack, error) {
@@ -222,8 +250,9 @@ func (s *Spotify) recommendations(ctx context.Context, q url.Values) ([]spTrack,
 	return out, nil
 }
 
-// loadRecommendations serves sprec:. It never falls back to another source: the
-// identifier asks Spotify, and a client wanting more has /v4/recommendations.
+// loadRecommendations answers sprec: from Spotify alone. Service.loadSprec adds
+// the fallback, which a spprev:sprec: load goes without: only Spotify has its
+// previews.
 func (s *Spotify) loadRecommendations(ctx context.Context, query string, maxTracks int, encode func(spTrack) (*protocol.Track, error)) (protocol.LoadResult, error) {
 	empty := protocol.LoadResult{LoadType: "empty"}
 	var q url.Values

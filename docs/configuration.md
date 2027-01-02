@@ -391,7 +391,8 @@ needs `appleMusicDeveloperToken`. Spotify needs `spotifyClientId` and
 provider that is not set up is skipped.
 
 Providers use the endpoints and credentials from [Sources](#sources), and run only
-when a client asks.
+when a client asks, here or with a [`sprec:`](sources.md#sprec-and-spprev) load that
+Spotify does not answer. `enabled: false` switches that fallback off too.
 
 ## Webhook
 

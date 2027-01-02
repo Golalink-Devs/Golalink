@@ -220,7 +220,8 @@ itself. Send recently played tracks in `excludeTracks` so they do not come back.
 
 It works without credentials through YouTube Music, YouTube, Deezer and
 SoundCloud. Spotify restricts its endpoint to approved applications, and Apple
-Music needs a developer token. See [Recommendations](docs/recommendations.md) and
+Music needs a developer token. LavaSrc's `sprec:` identifiers fall back to the same
+providers when Spotify has no answer. See [Recommendations](docs/recommendations.md) and
 the [autoplay example](examples/autoplay/README.md).
 
 ## Endpoints

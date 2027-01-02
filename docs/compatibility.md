@@ -127,7 +127,8 @@ credentials alone are not enough for those, and algorithmically generated
 playlists (`37i9dQZ...`) are refused with a clear error instead of a request that
 cannot succeed. Artist top tracks come from `/artists/{id}/top-tracks`.
 [`sprec:` and `spprev:`](sources.md#sprec-and-spprev) follow LavaSrc, except that
-`sprec:mix:` uses the official recommendations endpoint rather than a private one.
+`sprec:mix:` uses the official recommendations endpoint rather than a private one,
+and that `sprec:` falls back to other services when Spotify has no answer.
 
 **Deezer.** Deezer is also metadata only, read from the public API without
 credentials: tracks, albums and playlists, including both playlist pagination

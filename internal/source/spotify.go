@@ -49,6 +49,7 @@ type spTrack struct {
 	Type     string `json:"type"`
 	IsLocal  bool   `json:"is_local"`
 	Artists  []struct {
+		ID           string     `json:"id"`
 		Name         string     `json:"name"`
 		ExternalURLs spExternal `json:"external_urls"`
 	} `json:"artists"`

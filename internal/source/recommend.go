@@ -31,7 +31,9 @@ func (s *Service) Recommenders() []recommend.Provider {
 }
 
 // matchSeed finds a seed in another catalogue. search is asked once for each
-// reading of the seed's title, of which there are at most two.
+// reading of the seed's title, of which there are at most two. Only the same
+// recording will do: what follows a remix or a cover is not what follows the
+// original, and no match lets another provider answer instead.
 func matchSeed(ctx context.Context, seed *protocol.Track, search func(context.Context, string) ([]*protocol.Track, error)) (*protocol.Track, error) {
 	for _, name := range recommend.Names(seed.Info) {
 		if name.Artist == "" || name.Title == "" {
@@ -41,14 +43,10 @@ func matchSeed(ctx context.Context, seed *protocol.Track, search func(context.Co
 		if err != nil {
 			return nil, recommendError(err)
 		}
-		want := &protocol.Track{Info: protocol.TrackInfo{Title: name.Title, Author: name.Artist, Length: seed.Info.Length}}
 		for _, t := range found {
-			if !t.Info.IsStream && recommend.SameRecording(want.Info, t.Info) {
+			if !t.Info.IsStream && recommend.SameRecording(seed.Info, t.Info) {
 				return t, nil
 			}
-		}
-		if t := matchTrack(want, found); t != nil {
-			return t, nil
 		}
 	}
 	return nil, recommend.ErrNoMatch

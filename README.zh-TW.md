@@ -203,7 +203,8 @@ Golalink 不會自行把曲目加入佇列或開始播放。請把最近播過�
 `excludeTracks`，避免重複推薦。
 
 YouTube Music、YouTube、Deezer 與 SoundCloud 不需憑證即可使用。Spotify 只開放
-給獲准的應用程式，Apple Music 則需要開發者權杖。詳見
+給獲准的應用程式，Apple Music 則需要開發者權杖。使用 LavaSrc 的 `sprec:`
+識別碼時，若 Spotify 沒有結果，也會改由這些來源提供。詳見
 [推薦曲目](docs/recommendations.md)與[自動播放範例](examples/autoplay/README.md)。
 
 ## 端點
