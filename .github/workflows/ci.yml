@@ -25,7 +25,7 @@ jobs:
       # The recommendation engine is the part of the node that shares the most
       # state between requests, so it and its callers also run under the detector.
       - run: go test -race ./internal/recommend ./internal/source ./internal/server
-      - run: node --test examples/autoplay/
+      - run: node --test examples/autoplay/autoplay.test.mjs
 
   targets:
     name: every release target compiles

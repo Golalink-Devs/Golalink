@@ -66,5 +66,5 @@ Do the same three things wherever the client reports them:
 ## Tests
 
 ```sh
-node --test examples/autoplay/
+node --test examples/autoplay/autoplay.test.mjs
 ```

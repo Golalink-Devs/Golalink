@@ -1,4 +1,4 @@
-// Run with: node --test examples/autoplay/
+// Run with: node --test examples/autoplay/autoplay.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
