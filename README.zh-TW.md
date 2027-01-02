@@ -29,6 +29,7 @@ Golalink 自己跟 Discord 的語音閘道溝通。你的機器人留在主閘�
 - 最多八聲道的環繞曲目，用跟 FFmpeg 相同的混音折成兩聲道。
 - 十個標準濾鏡全部在行程內執行，包含 `timescale`。
 - 走 LavaLyrics 路由的逐行歌詞，來源是 LRCLIB，LRCLIB 沒有的曲目再向 YouTube Music 自己的目錄要。
+- [推薦曲目](docs/recommendations.md)，可用於自動播放，來源包括 Spotify、YouTube Music、YouTube、SoundCloud、Deezer 與 Apple Music，並可互相備援。播放佇列仍由機器人管理。
 - Prometheus 指標、結構化主控台與檔案日誌、正常關閉。
 
 ## 安裝
@@ -185,6 +186,26 @@ Authorization: your-node-password
 有兩個地方常讓人卡住。搜尋結果不能當成單一曲目的 `identifier`，要傳 `encoded`。
 還有播放開始的時機是收到 `TrackStartEvent`，不是 REST 呼叫回傳的時候。
 
+## 推薦曲目與自動播放
+
+播放佇列清空時，可以詢問接下來適合播什麼：
+
+```http
+POST /v4/recommendations
+Authorization: your-node-password
+Content-Type: application/json
+
+{"seedTracks": ["<encoded>"], "excludeTracks": ["<encoded>"], "limit": 5}
+```
+
+回應中是帶有 `encoded` 的一般曲目，並會說明由哪個來源提供、其他來源為何被略過。
+Golalink 不會自行把曲目加入佇列或開始播放。請把最近播過的曲目放進
+`excludeTracks`，避免重複推薦。
+
+YouTube Music、YouTube、Deezer 與 SoundCloud 不需憑證即可使用。Spotify 只開放
+給獲准的應用程式，Apple Music 則需要開發者權杖。詳見
+[推薦曲目](docs/recommendations.md)與[自動播放範例](examples/autoplay/README.md)。
+
 ## 端點
 
 | 端點 | 用途 |
@@ -193,6 +214,8 @@ Authorization: your-node-password
 | `GET /healthz` | 存活檢查，不需驗證 |
 | `GET /v4/info` | 已啟用的來源、版本、濾鏡 |
 | `GET /v4/stats` | Lavalink 形狀的統計 |
+| `POST /v4/recommendations` | 依指定曲目推薦後續曲目 |
+| `GET /v4/recommendations/providers` | 推薦來源與其健康狀態 |
 | `GET /v4/lyrics` | 指定 encoded 曲目的歌詞 |
 | `GET /v4/sessions/{sessionId}/players/{guildId}/track/lyrics` | 播放器目前這首的歌詞 |
 | `GET /metrics` | Prometheus 指標，需要節點密碼 |
@@ -231,11 +254,13 @@ internal/audio/     FFmpeg 管線、濾鏡、Ogg 與 Opus 封裝
 internal/audio/pure/        行程內解碼器、重採樣器與 Opus 編碼器
 internal/audio/dispatch/    在兩個音訊引擎之間選擇
 internal/lyrics/    歌詞來源與 LRC 解析
+internal/recommend/ 推薦引擎：備援、過濾、快取、斷路器
 internal/voice/     DisGo 與 DAVE 傳輸
 internal/protocol/  Lavalink JSON 型別與曲目編解碼
 internal/netguard/  對外 URL、DNS 與 IP 限制
 internal/system/    CPU 取樣
 docs/               文件
+examples/           機器人整合範例
 ```
 
 ## 建置
@@ -248,7 +273,7 @@ docs/               文件
 
 ```sh
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath \
-  -ldflags "-s -w -X golalink/internal/server.Version=v0.1.0" \
+  -ldflags "-s -w -X golalink/internal/server.Version=1.4.0" \
   -o bin/golalink ./cmd/golalink
 ```
 
@@ -259,6 +284,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath \
 
 - [設定](docs/configuration.md) —— 每個選項與環境變數
 - [來源](docs/sources.md) —— 各來源怎麼解析
+- [推薦曲目](docs/recommendations.md) —— 推薦 API 與各推薦來源
 - [相容性](docs/compatibility.md) —— Lavalink v4 涵蓋範圍與已知差異
 - [第三方](docs/third-party.md) —— 相依套件與其授權
 

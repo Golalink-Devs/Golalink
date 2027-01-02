@@ -120,6 +120,35 @@ type Config struct {
 	Webhook Webhook `json:"webhook" yaml:"webhook"`
 
 	MiddleWare Middleware `json:"middleware" yaml:"middleware"`
+
+	Recommendations Recommendations `json:"recommendations" yaml:"recommendations"`
+}
+
+// Recommendations configures the engine behind /v4/recommendations.
+type Recommendations struct {
+	Enabled bool `json:"enabled" yaml:"enabled"`
+	// Priority is the order providers are tried in. A provider it leaves out
+	// comes after the ones it names.
+	Priority []string `json:"priority" yaml:"priority"`
+	// Providers switches individual providers off. Like Filters, one that is
+	// absent stays enabled.
+	Providers map[string]bool `json:"providers" yaml:"providers"`
+
+	DefaultLimit int `json:"defaultLimit" yaml:"defaultLimit"`
+	MaxLimit     int `json:"maxLimit" yaml:"maxLimit"`
+	MaxSeeds     int `json:"maxSeeds" yaml:"maxSeeds"`
+	MaxPerArtist int `json:"maxPerArtist" yaml:"maxPerArtist"`
+
+	RequestTimeoutSeconds  int `json:"requestTimeoutSeconds" yaml:"requestTimeoutSeconds"`
+	ProviderTimeoutSeconds int `json:"providerTimeoutSeconds" yaml:"providerTimeoutSeconds"`
+	MaxConcurrent          int `json:"maxConcurrent" yaml:"maxConcurrent"`
+
+	CacheEntries    int `json:"cacheEntries" yaml:"cacheEntries"`
+	CacheTTLSeconds int `json:"cacheTtlSeconds" yaml:"cacheTtlSeconds"`
+
+	// FailureThreshold consecutive failures rest a provider for CooldownSeconds.
+	FailureThreshold int `json:"failureThreshold" yaml:"failureThreshold"`
+	CooldownSeconds  int `json:"cooldownSeconds" yaml:"cooldownSeconds"`
 }
 
 // Webhook describes where node events are posted. An endpoint that is a Discord
@@ -148,6 +177,9 @@ var (
 	LogColors  = []string{"auto", "always", "never"}
 	// LyricsSources are the accepted values for the lyrics setting.
 	LyricsSources = []string{"lrclib", "none"}
+	// RecommendationProviders are the providers of the recommendation engine, in
+	// their default order.
+	RecommendationProviders = []string{"spotify", "youtubemusic", "applemusic", "deezer", "soundcloud", "youtube"}
 )
 
 func Default() Config {
@@ -193,6 +225,21 @@ func Default() Config {
 			TrustedProxies: []string{},
 		},
 		OpusBitrate: 128000,
+		Recommendations: Recommendations{
+			Enabled:                true,
+			Priority:               slices.Clone(RecommendationProviders),
+			DefaultLimit:           10,
+			MaxLimit:               50,
+			MaxSeeds:               5,
+			MaxPerArtist:           2,
+			RequestTimeoutSeconds:  12,
+			ProviderTimeoutSeconds: 6,
+			MaxConcurrent:          4,
+			CacheEntries:           512,
+			CacheTTLSeconds:        300,
+			FailureThreshold:       3,
+			CooldownSeconds:        60,
+		},
 	}
 }
 
@@ -283,6 +330,7 @@ func Load(path string) (Config, error) {
 		"GOLALINK_IN_PROCESS_AUDIO":      &c.InProcessAudio,
 		"GOLALINK_PRIVATE_NETWORKS":      &c.AllowPrivateNetworks,
 		"GOLALINK_WEBHOOK_ENABLED":       &c.Webhook.Enable,
+		"GOLALINK_RECOMMENDATIONS":       &c.Recommendations.Enabled,
 	} {
 		if v, ok := os.LookupEnv(key); ok {
 			*dest = !(v == "0" || strings.EqualFold(v, "false"))
@@ -388,6 +436,44 @@ func (c Config) Validate() error {
 	}
 	if !appleMusicToken.MatchString(c.AppleMusicDeveloperToken) {
 		return errors.New("appleMusicDeveloperToken must be a single developer token without the Bearer prefix")
+	}
+	return c.Recommendations.validate()
+}
+
+func (r Recommendations) validate() error {
+	known := strings.Join(RecommendationProviders, ", ")
+	for i, name := range r.Priority {
+		if !slices.Contains(RecommendationProviders, name) {
+			return fmt.Errorf("recommendations.priority: unknown provider %q; expected %s", name, known)
+		}
+		if slices.Contains(r.Priority[:i], name) {
+			return fmt.Errorf("recommendations.priority lists %q twice", name)
+		}
+	}
+	for name := range r.Providers {
+		if !slices.Contains(RecommendationProviders, name) {
+			return fmt.Errorf("recommendations.providers: unknown provider %q; expected %s", name, known)
+		}
+	}
+	for _, v := range []struct {
+		name       string
+		value, max int
+	}{
+		{"maxLimit", r.MaxLimit, 100},
+		{"defaultLimit", r.DefaultLimit, r.MaxLimit},
+		{"maxSeeds", r.MaxSeeds, 20},
+		{"maxPerArtist", r.MaxPerArtist, 100},
+		{"requestTimeoutSeconds", r.RequestTimeoutSeconds, 120},
+		{"providerTimeoutSeconds", r.ProviderTimeoutSeconds, r.RequestTimeoutSeconds},
+		{"maxConcurrent", r.MaxConcurrent, 64},
+		{"cacheEntries", r.CacheEntries, 10000},
+		{"cacheTtlSeconds", r.CacheTTLSeconds, 3600},
+		{"failureThreshold", r.FailureThreshold, 100},
+		{"cooldownSeconds", r.CooldownSeconds, 3600},
+	} {
+		if v.value < 1 || v.value > v.max {
+			return fmt.Errorf("recommendations.%s must be between 1 and %d", v.name, v.max)
+		}
 	}
 	return nil
 }

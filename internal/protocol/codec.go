@@ -15,7 +15,65 @@ const MaxEncodedTrack = 256 << 10
 // Encode uses Lavaplayer's version 3 format and Java modified UTF-8.
 // Source-specific bytes are intentionally absent for newly resolved tracks.
 // Decode preserves the original encoded value, including source extensions.
-func Encode(info TrackInfo) (*Track, error) {
+func Encode(info TrackInfo) (*Track, error) { return encode(info, nil) }
+
+// Extension is the source-specific data LavaSrc appends to the tracks of its
+// mirrored sources. An empty string is written as absent.
+type Extension struct {
+	AlbumName, AlbumURL, ArtistURL, ArtistArtworkURL, PreviewURL string
+	IsPreview                                                    bool
+}
+
+// EncodeExtended encodes a track together with its LavaSrc extension.
+func EncodeExtended(info TrackInfo, ext Extension) (*Track, error) {
+	var b bytes.Buffer
+	for _, s := range []string{ext.AlbumName, ext.AlbumURL, ext.ArtistURL, ext.ArtistArtworkURL, ext.PreviewURL} {
+		if s == "" {
+			b.WriteByte(0)
+			continue
+		}
+		b.WriteByte(1)
+		if err := writeUTF(&b, s); err != nil {
+			return nil, err
+		}
+	}
+	if ext.IsPreview {
+		b.WriteByte(1)
+	} else {
+		b.WriteByte(0)
+	}
+	return encode(info, b.Bytes())
+}
+
+// DecodeExtension reads the LavaSrc extension of an encoded track. It reports
+// false when the track has none, which is the case for most tracks.
+func DecodeExtension(encoded string) (Extension, bool) {
+	_, tail, err := decode(encoded)
+	if err != nil || len(tail) == 0 {
+		return Extension{}, false
+	}
+	var ext Extension
+	r := bytes.NewReader(tail)
+	for _, dest := range []*string{&ext.AlbumName, &ext.AlbumURL, &ext.ArtistURL, &ext.ArtistArtworkURL, &ext.PreviewURL} {
+		present, err := r.ReadByte()
+		if err != nil || present > 1 {
+			return Extension{}, false
+		}
+		if present == 1 {
+			if *dest, err = readUTF(r); err != nil {
+				return Extension{}, false
+			}
+		}
+	}
+	preview, err := r.ReadByte()
+	if err != nil || preview > 1 {
+		return Extension{}, false
+	}
+	ext.IsPreview = preview == 1
+	return ext, true
+}
+
+func encode(info TrackInfo, extension []byte) (*Track, error) {
 	var b bytes.Buffer
 	b.WriteByte(3)
 	for _, s := range []string{info.Title, info.Author} {
@@ -45,6 +103,7 @@ func Encode(info TrackInfo) (*Track, error) {
 	if err := writeUTF(&b, info.SourceName); err != nil {
 		return nil, err
 	}
+	b.Write(extension)
 	_ = binary.Write(&b, binary.BigEndian, info.Position)
 	var out bytes.Buffer
 	_ = binary.Write(&out, binary.BigEndian, uint32(b.Len())|1<<30)
@@ -53,7 +112,14 @@ func Encode(info TrackInfo) (*Track, error) {
 }
 
 func Decode(encoded string) (*Track, error) {
-	bad := func() (*Track, error) { return nil, errors.New("invalid encoded track") }
+	t, _, err := decode(encoded)
+	return t, err
+}
+
+// decode also returns the source-specific bytes, which sit between the source
+// name and the position.
+func decode(encoded string) (*Track, []byte, error) {
+	bad := func() (*Track, []byte, error) { return nil, nil, errors.New("invalid encoded track") }
 	if len(encoded) > MaxEncodedTrack {
 		return bad()
 	}
@@ -115,11 +181,12 @@ func Decode(encoded string) (*Track, error) {
 		return bad()
 	}
 	// Lavaplayer appends source-specific data before the final position.
-	_, _ = r.Seek(-8, io.SeekEnd)
+	tail := make([]byte, r.Len()-8)
+	_, _ = io.ReadFull(r, tail)
 	if binary.Read(r, binary.BigEndian, &t.Position) != nil || t.Position < 0 {
 		return bad()
 	}
-	return &Track{Encoded: encoded, Info: t, PluginInfo: Object{}, UserData: Object{}}, nil
+	return &Track{Encoded: encoded, Info: t, PluginInfo: Object{}, UserData: Object{}}, tail, nil
 }
 
 func writeUTF(w io.Writer, s string) error {

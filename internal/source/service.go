@@ -225,7 +225,7 @@ func decodeResult(b []byte) (protocol.LoadResult, error) {
 var youtubeID = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 
 func sourceKind(id string) string {
-	if strings.HasPrefix(id, "spsearch:") || strings.HasPrefix(id, "spotify:") {
+	if strings.HasPrefix(id, "spsearch:") || strings.HasPrefix(id, "sprec:") || strings.HasPrefix(id, "spprev:") || strings.HasPrefix(id, "spotify:") {
 		return "spotify"
 	}
 	if strings.HasPrefix(id, "dzsearch:") || strings.HasPrefix(id, "dzisrc:") || strings.HasPrefix(id, "deezer:") {
@@ -325,7 +325,11 @@ func (s *Service) ytdlpFallbackMessage(source string) string {
 
 // mediaError carries the status of a rejected media request so callers can tell
 // a stale or throttled URL from a permanent failure.
-type mediaError struct{ Status int }
+type mediaError struct {
+	Status int
+	// RetryAfter is the header an API request was refused with, if any.
+	RetryAfter string
+}
 
 func (e *mediaError) Error() string { return fmt.Sprintf("media server returned HTTP %d", e.Status) }
 
@@ -475,6 +479,11 @@ func (s *Service) Open(ctx context.Context, t *protocol.Track) (io.ReadCloser, e
 			return nil, err
 		}
 		return body, nil
+	}
+	if t.Info.SourceName == "spotify" {
+		if ext, ok := protocol.DecodeExtension(t.Encoded); ok && ext.IsPreview {
+			return s.openSpotifyPreview(ctx, ext.PreviewURL)
+		}
 	}
 	if name, ok := mirrorSources[t.Info.SourceName]; ok {
 		r, err := s.Load(ctx, "ytsearch:"+t.Info.Author+" - "+t.Info.Title+" audio")

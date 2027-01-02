@@ -332,3 +332,37 @@ func TestEncodeRejectsTextOverJavaUTFLimit(t *testing.T) {
 		t.Fatalf("title length changed at the limit: got %d", len(decoded.Info.Title))
 	}
 }
+
+// TestExtensionFollowsLavaSrc checks the bytes LavaSrc's encodeTrack writes:
+// five nullable strings and a boolean, between the source name and the position.
+func TestExtensionFollowsLavaSrc(t *testing.T) {
+	info := TrackInfo{Identifier: "id", Title: "T", Author: "A", Length: 30_000, SourceName: "spotify", Position: 7}
+	ext := Extension{AlbumName: "專輯", PreviewURL: "https://p.scdn.co/x", IsPreview: true}
+	v, err := EncodeExtended(info, ext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := base64.StdEncoding.DecodeString(v.Encoded)
+	want := "\x00\x07spotify" + "\x01\x00\x06專輯" + "\x00\x00\x00" + "\x01\x00\x13https://p.scdn.co/x" + "\x01" + "\x00\x00\x00\x00\x00\x00\x00\x07"
+	if !strings.HasSuffix(string(raw), want) {
+		t.Errorf("encoded tail = %q", raw)
+	}
+	back, err := Decode(v.Encoded)
+	if err != nil || back.Info.Position != 7 || back.Info.Title != "T" {
+		t.Errorf("decoded %+v, %v", back, err)
+	}
+	if got, ok := DecodeExtension(v.Encoded); !ok || got != ext {
+		t.Errorf("extension = %+v, %v", got, ok)
+	}
+	plain, _ := Encode(info)
+	for _, encoded := range []string{plain.Encoded, "", "nope"} {
+		if _, ok := DecodeExtension(encoded); ok {
+			t.Errorf("found an extension in %q", encoded)
+		}
+	}
+	// Other sources append data of their own, which is not this.
+	other, _ := encode(info, []byte{0, 3, 'm', 'p', '3'})
+	if got, ok := DecodeExtension(other.Encoded); ok {
+		t.Errorf("read %+v from another source's data", got)
+	}
+}

@@ -117,16 +117,16 @@ func (a *AppleMusic) get(ctx context.Context, raw string, dest any) error {
 	switch res.StatusCode {
 	case http.StatusOK:
 	case http.StatusNotFound:
-		return errors.New("Apple Music resource not found (HTTP 404)")
+		return newAPIError(res, "Apple Music resource not found (HTTP 404)")
 	case http.StatusUnauthorized, http.StatusForbidden:
 		if a.token != "" {
-			return fmt.Errorf("Apple Music returned HTTP %d (check developer token and permissions)", res.StatusCode)
+			return newAPIError(res, fmt.Sprintf("Apple Music returned HTTP %d (check developer token and permissions)", res.StatusCode))
 		}
-		return fmt.Errorf("iTunes returned HTTP %d", res.StatusCode)
+		return newAPIError(res, fmt.Sprintf("iTunes returned HTTP %d", res.StatusCode))
 	case http.StatusTooManyRequests:
-		return errors.New("Apple Music rate limited (HTTP 429)")
+		return newAPIError(res, "Apple Music rate limited (HTTP 429)")
 	default:
-		return fmt.Errorf("Apple Music returned HTTP %d", res.StatusCode)
+		return newAPIError(res, fmt.Sprintf("Apple Music returned HTTP %d", res.StatusCode))
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(dest); err != nil {
 		return errors.New("invalid Apple Music metadata response")

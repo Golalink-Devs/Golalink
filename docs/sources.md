@@ -14,7 +14,8 @@ and played from there.
 | `scsearch:<query>` | SoundCloud search |
 | `spsearch:<query>` | Spotify search |
 | `amsearch:<query>` | Apple Music song search |
-| `sprec:<id>`, `spprev:<id>` | Spotify generated playlists |
+| `sprec:<seeds>` | Spotify recommendations; [restricted by Spotify](#sprec-and-spprev) |
+| `spprev:<Spotify identifier>` | The 30 second previews of any other Spotify identifier |
 | `https://www.youtube.com/watch?v=<id>` | YouTube |
 | `https://soundcloud.com/...` | SoundCloud |
 | Bilibili `/video/` links, bare BV IDs, and `https://b23.tv/<code>` | Bilibili video |
@@ -23,7 +24,7 @@ and played from there.
 | `https://music.apple.com/<country>/...` | Apple Music song, album, playlist or artist |
 | any other `http(s)://` | Direct HTTP stream |
 
-`spsearch`, `sprec` and `spprev` exist; `sptrack:`, `spalbum:`, `spplaylist:` and
+`spsearch:`, `sprec:` and `spprev:` exist; `sptrack:`, `spalbum:`, `spplaylist:` and
 `spartist:` do not. A bare 11-character YouTube video ID is accepted.
 
 ## YouTube
@@ -150,6 +151,44 @@ title, artist and duration are matched against a YouTube search, using the query
 form `author - title audio`, and the YouTube audio is what plays. Title and artist
 similarity plus a duration window decide the match, and a track with no acceptable
 match fails with an explicit error rather than playing the wrong thing.
+
+### sprec and spprev
+
+Both prefixes come from LavaSrc. Earlier versions of this page described them as
+"generated playlists", which they never were, and the node answered them with
+`empty`.
+
+`sprec:` asks Spotify's recommendations endpoint and returns a playlist named
+`Spotify Recommendations` with `pluginInfo.type: recommendations`.
+
+| Form | Seeds |
+|---|---|
+| `sprec:<track id>[,<track id>…]` | Tracks |
+| `sprec:seed_tracks=…&seed_artists=…&seed_genres=…` | The endpoint's own [query parameters](https://developer.spotify.com/documentation/web-api/reference/get-recommendations), including `limit`, `market` and `min_`, `max_` and `target_` attributes |
+| `sprec:mix:track:<id>`, `sprec:mix:artist:<id>` | One track or artist |
+| `sprec:mix:isrc:<isrc>` | The track with that ISRC |
+| `sprec:mix:album:<id>` | The first five tracks of the album |
+
+At most five seeds are accepted in total. LavaSrc answers `mix:` from a private
+Spotify endpoint with a token taken from the web player. Golalink does not use
+private endpoints, so the same seeds go to the official one and the tracks differ.
+
+Spotify [restricted this endpoint](https://developer.spotify.com/blog/2024-11-27-changes-to-the-web-api)
+in November 2024, and most applications are refused; a refresh token does not
+help. The load then returns an error that says so, and the endpoint is left alone
+for ten minutes. A rate limit returns an error until `Retry-After` has passed, and
+an answer without tracks is `empty`. `sprec:` never returns tracks from elsewhere.
+For that, use [`POST /v4/recommendations`](recommendations.md).
+
+`spprev:` goes in front of any other Spotify identifier, for example
+`spprev:https://open.spotify.com/track/<id>`, `spprev:spsearch:<query>` or
+`spprev:sprec:<id>`. The tracks are 30 seconds long, carry
+`pluginInfo.isPreview: true` and `previewUrl`, and play Spotify's own clip instead
+of a YouTube match. The clip address is part of `encoded`, in LavaSrc's layout.
+Spotify has deprecated previews and leaves them out for many applications. Tracks
+without one are dropped and counted in `pluginInfo.withoutPreview`, and a load with
+none left returns an error. Spotify's policy forbids offering previews as a
+standalone service.
 
 ## Deezer
 

@@ -347,9 +347,9 @@ func (c *SoundCloud) fetchWithID(ctx context.Context, raw, id string, dest any) 
 	case r.StatusCode == http.StatusUnauthorized || r.StatusCode == http.StatusForbidden:
 		return &scRejectedError{Status: r.StatusCode}
 	case r.StatusCode == http.StatusNotFound:
-		return errors.New("SoundCloud resource not found")
+		return newAPIError(r, "SoundCloud resource not found")
 	case r.StatusCode < 200 || r.StatusCode >= 300:
-		return fmt.Errorf("SoundCloud returned HTTP %d", r.StatusCode)
+		return newAPIError(r, fmt.Sprintf("SoundCloud returned HTTP %d", r.StatusCode))
 	}
 	if dest == nil {
 		return nil

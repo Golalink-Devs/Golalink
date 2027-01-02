@@ -214,7 +214,7 @@ func (s *Service) itCallHost(ctx context.Context, base string, c itClient, versi
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, &mediaError{Status: resp.StatusCode}
+		return nil, &mediaError{Status: resp.StatusCode, RetryAfter: resp.Header.Get("Retry-After")}
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, itMaxBody))
 }
@@ -1023,7 +1023,7 @@ func (s *Service) itSearchQuery(ctx context.Context, query string, want int) ([]
 		var videos []ytMedia
 		itCollectVideos(raw, &videos, map[string]bool{})
 		if len(videos) == 0 {
-			last = fmt.Errorf("%s: search returned no videos", c.Name)
+			last = fmt.Errorf("%s: %w", c.Name, errNoVideos)
 			continue
 		}
 		if want > 0 && len(videos) > want {
@@ -1036,6 +1036,12 @@ func (s *Service) itSearchQuery(ctx context.Context, query string, want int) ([]
 	}
 	return nil, last
 }
+
+// A search that worked and found nothing, as opposed to one that failed.
+var (
+	errNoSongs  = errors.New("search returned no songs")
+	errNoVideos = errors.New("search returned no videos")
+)
 
 // itMusicSearch returns songs from YouTube Music. It is a separate host and
 // client from the video search, and results are marked with the music row shape.
@@ -1084,7 +1090,7 @@ func (s *Service) itMusicSearchQuery(ctx context.Context, query string, want int
 	var videos []ytMedia
 	itCollectVideos(raw, &videos, map[string]bool{})
 	if len(videos) == 0 {
-		return nil, fmt.Errorf("%s: search returned no songs", itMusicClient.Name)
+		return nil, fmt.Errorf("%s: %w", itMusicClient.Name, errNoSongs)
 	}
 	if want > 0 && len(videos) > want {
 		videos = videos[:want]

@@ -24,12 +24,23 @@ type Spotify struct {
 	mu                                          sync.Mutex
 	token                                       string
 	expires                                     time.Time
+
+	// recBlocked holds off the recommendations endpoint after it refused these
+	// credentials or asked for a rest. It is shared by sprec: loads and the
+	// recommendation engine, so one learns from the other.
+	recMu      sync.Mutex
+	recBlocked time.Time
+	recReason  error
 }
 type spAlbum struct {
 	Name   string `json:"name"`
 	Images []struct {
 		URL string `json:"url"`
 	} `json:"images"`
+	ExternalURLs spExternal `json:"external_urls"`
+}
+type spExternal struct {
+	Spotify string `json:"spotify"`
 }
 type spTrack struct {
 	ID       string `json:"id"`
@@ -38,8 +49,12 @@ type spTrack struct {
 	Type     string `json:"type"`
 	IsLocal  bool   `json:"is_local"`
 	Artists  []struct {
-		Name string `json:"name"`
+		Name         string     `json:"name"`
+		ExternalURLs spExternal `json:"external_urls"`
 	} `json:"artists"`
+	// PreviewURL is a 30 second clip. Spotify leaves it null for many
+	// applications and tracks.
+	PreviewURL  string  `json:"preview_url"`
 	Album       spAlbum `json:"album"`
 	ExternalIDs struct {
 		ISRC string `json:"isrc"`
@@ -113,10 +128,10 @@ func (s *Spotify) get(ctx context.Context, endpoint string, dest any) error {
 		s.mu.Unlock()
 	}
 	if r.StatusCode == 429 {
-		return fmt.Errorf("Spotify rate limited; retry after %s seconds", r.Header.Get("Retry-After"))
+		return newAPIError(r, "Spotify rate limited; retry after "+r.Header.Get("Retry-After")+" seconds")
 	}
 	if r.StatusCode != 200 {
-		return fmt.Errorf("Spotify returned HTTP %d (check application permissions and quota mode)", r.StatusCode)
+		return newAPIError(r, fmt.Sprintf("Spotify returned HTTP %d (check application permissions and quota mode)", r.StatusCode))
 	}
 	return json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(dest)
 }
@@ -142,7 +157,7 @@ func spotifyRef(id string) (string, string, error) {
 	}
 	return parts[0], parts[1], nil
 }
-func spotifyTrack(t spTrack) (*protocol.Track, error) {
+func spotifyInfo(t spTrack) protocol.TrackInfo {
 	authors := make([]string, 0, len(t.Artists))
 	for _, a := range t.Artists {
 		authors = append(authors, a.Name)
@@ -151,7 +166,10 @@ func spotifyTrack(t spTrack) (*protocol.Track, error) {
 	if len(t.Album.Images) > 0 {
 		art = t.Album.Images[0].URL
 	}
-	r, err := protocol.Encode(protocol.TrackInfo{Identifier: t.ID, Title: t.Name, Author: strings.Join(authors, ", "), Length: t.Duration, IsSeekable: true, URI: protocol.String("https://open.spotify.com/track/" + t.ID), ArtworkURL: protocol.String(art), ISRC: protocol.String(t.ExternalIDs.ISRC), SourceName: "spotify"})
+	return protocol.TrackInfo{Identifier: t.ID, Title: t.Name, Author: strings.Join(authors, ", "), Length: t.Duration, IsSeekable: true, URI: protocol.String("https://open.spotify.com/track/" + t.ID), ArtworkURL: protocol.String(art), ISRC: protocol.String(t.ExternalIDs.ISRC), SourceName: "spotify"}
+}
+func spotifyTrack(t spTrack) (*protocol.Track, error) {
+	r, err := protocol.Encode(spotifyInfo(t))
 	if err == nil {
 		r.PluginInfo["playbackSource"] = "youtube-search-match"
 		r.PluginInfo["albumName"] = t.Album.Name
@@ -178,6 +196,18 @@ func (s *Spotify) playlistPage(ctx context.Context, kind, key string, limit, off
 }
 
 func (s *Spotify) Load(ctx context.Context, id string, searchLimit, maxTracks int) (protocol.LoadResult, error) {
+	if rest, ok := strings.CutPrefix(id, "spprev:"); ok {
+		return s.loadPreviews(ctx, rest, searchLimit, maxTracks)
+	}
+	return s.load(ctx, id, searchLimit, maxTracks, spotifyTrack)
+}
+
+// load resolves an identifier. encode turns each Spotify track into one this
+// node can play, which is how spprev: shares every path with an ordinary load.
+func (s *Spotify) load(ctx context.Context, id string, searchLimit, maxTracks int, encode func(spTrack) (*protocol.Track, error)) (protocol.LoadResult, error) {
+	if query, ok := strings.CutPrefix(id, "sprec:"); ok {
+		return s.loadRecommendations(ctx, strings.TrimSpace(query), maxTracks, encode)
+	}
 	market := url.QueryEscape(s.market)
 	if strings.HasPrefix(id, "spsearch:") {
 		var data struct {
@@ -191,7 +221,7 @@ func (s *Spotify) Load(ctx context.Context, id string, searchLimit, maxTracks in
 		}
 		tracks := []*protocol.Track{}
 		for _, t := range data.Tracks.Items {
-			v, e := spotifyTrack(t)
+			v, e := encode(t)
 			if e != nil {
 				return protocol.LoadResult{}, e
 			}
@@ -211,7 +241,7 @@ func (s *Spotify) Load(ctx context.Context, id string, searchLimit, maxTracks in
 		if err = s.get(ctx, "/tracks/"+key+"?market="+market, &t); err != nil {
 			return protocol.LoadResult{}, err
 		}
-		track, e := spotifyTrack(t)
+		track, e := encode(t)
 		return protocol.LoadResult{LoadType: "track", Data: track}, e
 	}
 	// An artist is loaded as its top tracks, the same thing LavaSrc does. The
@@ -234,7 +264,7 @@ func (s *Spotify) Load(ctx context.Context, id string, searchLimit, maxTracks in
 			if t.ID == "" || t.IsLocal || (t.Type != "" && t.Type != "track") {
 				continue
 			}
-			v, e := spotifyTrack(t)
+			v, e := encode(t)
 			if e != nil {
 				return protocol.LoadResult{}, e
 			}
@@ -299,7 +329,7 @@ func (s *Spotify) Load(ctx context.Context, id string, searchLimit, maxTracks in
 			if t.ID == "" || t.IsLocal || (t.Type != "" && t.Type != "track") {
 				continue
 			}
-			v, e := spotifyTrack(t)
+			v, e := encode(t)
 			if e != nil {
 				return protocol.LoadResult{}, e
 			}
